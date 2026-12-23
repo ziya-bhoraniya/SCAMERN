@@ -5,13 +5,13 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Cpu,
   Download,
   Eye,
   FileSearch,
   FileText,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -101,7 +101,7 @@ export function ReportView({
   const formFindings = report.findings.filter((f) => !isDocFinding(f.id));
   const documentFindings = report.findings.filter((f) => isDocFinding(f.id));
   const extractedRows = parseStoredOfferDetails(report.input.offerSummary);
-  const ml = report.mlAssessment;
+  const ai = report.aiAssessment;
   const authResult = report.authenticityAssessment;
 
   const toggleItem = (idx: number) => {
@@ -136,13 +136,13 @@ export function ReportView({
             ),
           ]
         : []),
-      ...(ml
+      ...(ai
         ? [
             '',
-            `ML Prediction: ${
-              ml.status === 'available' && ml.fraudProbability !== null
-                ? `${ml.fraudProbability}% fraud probability (${ml.predictionLabel})`
-                : `${ml.predictionLabel} — rule-based fallback active`
+            `Gemini AI Analysis: ${
+              ai.status === 'available' && ai.fraudLikelihoodScore !== null
+                ? `${ai.fraudLikelihoodScore}% fraud likelihood (${ai.predictionLabel})`
+                : `${ai.predictionLabel} — rule-based fallback active`
             }`,
           ]
         : []),
@@ -325,8 +325,8 @@ export function ReportView({
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
               <div>
                 <p className="text-xs font-semibold text-[#4A5D7A] mb-1">
-                  {ml?.status === 'available'
-                    ? 'Combined Risk Indicator (Rule-Based + ML)'
+                  {ai?.status === 'available'
+                    ? 'Combined Risk Indicator (Rule-Based + Gemini AI)'
                     : 'Estimated Risk Indicator (Rule-Based)'}
                 </p>
                 <div className="flex items-baseline gap-3">
@@ -377,55 +377,53 @@ export function ReportView({
             </p>
           </div>
 
-          {/* Machine Learning Prediction Card */}
+          {/* Gemini AI Analysis Card */}
           <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <Cpu className="w-5 h-5 text-[#4169A8] shrink-0" />
+                <Sparkles className="w-5 h-5 text-[#4169A8] shrink-0" />
                 <div>
                   <h4 className="font-display text-base font-bold text-[#172B4D]">
-                    Machine Learning Prediction
+                    Gemini AI Analysis
                   </h4>
                   <p className="text-xs text-[#5A6B86]">
-                    {ml?.status === 'available'
-                      ? `Model: ${ml.modelVersion} · Dataset: ${ml.datasetName}`
-                      : 'Python FastAPI + scikit-learn fraud classifier'}
+                    {ai?.status === 'available'
+                      ? `Model: ${ai.model} · ${getConfidenceLabel(ai.confidence)}`
+                      : 'Server-side Gemini AI fraud and context evaluation'}
                   </p>
                 </div>
               </div>
 
               <span
                 className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                  ml?.status === 'available'
+                  ai?.status === 'available'
                     ? 'bg-[#EAF2FF] border-[#D6E3F8] text-[#254778]'
                     : 'bg-[#FFF8EB] border-[#F0D9AD] text-[#9A5B0A]'
                 }`}
               >
-                {ml?.status === 'available'
-                  ? 'ML Connected'
-                  : ml?.status === 'untrained'
-                  ? 'Model Untrained'
-                  : 'ML Offline — Rule-Based Active'}
+                {ai?.status === 'available'
+                  ? 'Gemini AI Connected'
+                  : 'Gemini AI Unavailable — Rule-Based Active'}
               </span>
             </div>
 
-            {ml?.status === 'available' && ml.fraudProbability !== null ? (
+            {ai?.status === 'available' && ai.fraudLikelihoodScore !== null ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl border border-[#D6E3F8] bg-[#F5F8FF] p-3.5">
                   <p className="text-[11px] font-semibold text-[#5A6B86] mb-1">
-                    ML Fraud Probability
+                    AI Fraud Likelihood
                   </p>
                   <p className="font-display text-2xl font-extrabold text-[#172B4D] tabular-nums">
-                    {ml.fraudProbability}%
+                    {ai.fraudLikelihoodScore}%
                   </p>
-                  <p className="text-xs text-[#4A5D7A]">{ml.predictionLabel}</p>
+                  <p className="text-xs text-[#4A5D7A]">{ai.predictionLabel}</p>
                 </div>
                 <div className="rounded-xl border border-[#D6E3F8] bg-[#F5F8FF] p-3.5">
                   <p className="text-[11px] font-semibold text-[#5A6B86] mb-1">
                     Rule-Based Score
                   </p>
                   <p className="font-display text-2xl font-extrabold text-[#172B4D] tabular-nums">
-                    {ml.ruleBasedScore}%
+                    {ai.ruleBasedScore}%
                   </p>
                   <p className="text-xs text-[#4A5D7A]">Deterministic checks</p>
                 </div>
@@ -434,29 +432,30 @@ export function ReportView({
                     Combined Score
                   </p>
                   <p className="font-display text-2xl font-extrabold text-[#254778] tabular-nums">
-                    {ml.combinedScore}%
+                    {ai.combinedScore}%
                   </p>
                   <p className="text-xs text-[#254778]">{riskLabel}</p>
                 </div>
               </div>
             ) : (
               <div className="rounded-xl border border-[#F0D9AD] bg-[#FFF8EB] px-4 py-3 text-xs sm:text-sm text-[#9A5B0A] leading-relaxed">
-                {ml?.note ??
-                  'This saved report was generated using deterministic rule-based checks only (no ML service prediction was attached).'}
+                {ai?.note ??
+                  'This saved report was generated using deterministic rule-based checks only (no Gemini AI assessment was attached).'}
               </div>
             )}
 
-            {ml?.status === 'available' && (
+            {ai?.status === 'available' && (
               <>
-                <p className="text-xs text-[#4A5D7A] leading-relaxed">{ml.note}</p>
-                {ml.topSignals.length > 0 && (
+                <p className="text-sm text-[#172B4D] leading-relaxed">{ai.summary}</p>
+                <p className="text-xs text-[#4A5D7A] leading-relaxed">{ai.note}</p>
+                {ai.keyWarningSigns.length > 0 && (
                   <div>
                     <p className="text-xs font-semibold text-[#172B4D] mb-2">
-                      Top ML Contributing Features
+                      Key AI-Detected Warning Signs
                     </p>
                     <ul className="space-y-1.5 text-xs text-[#4A5D7A] list-disc pl-5">
-                      {ml.topSignals.map((sig, idx) => (
-                        <li key={idx}>{sig}</li>
+                      {ai.keyWarningSigns.map((sign, idx) => (
+                        <li key={idx}>{sign}</li>
                       ))}
                     </ul>
                   </div>
@@ -633,8 +632,8 @@ export function ReportView({
                       </p>
                       <p className="text-[11px] text-[#5A6B86] font-mono tabular-nums">
                         {authResult.wordCount} words ·{' '}
-                        {authResult.source === 'python_fastapi'
-                          ? 'FastAPI analysis'
+                        {authResult.source === 'gemini_ai'
+                          ? 'Gemini AI analysis'
                           : 'Local analysis'}
                       </p>
                     </div>

@@ -12,10 +12,10 @@ import {
   where,
 } from 'firebase/firestore';
 import {
+  AiAssessment,
   AnalysisReport,
   AuthenticityAssessment,
   CautionLevel,
-  MlAssessment,
   OpportunityInput,
   SignalFinding,
 } from '../types';
@@ -109,13 +109,18 @@ function docToReport(id: string, data: Record<string, unknown>): AnalysisReport 
       ? (data.verificationChecklist as string[])
       : [],
     disclaimer: String(data.disclaimer ?? ''),
-    ...(data.mlAssessment && typeof data.mlAssessment === 'object'
-      ? { mlAssessment: data.mlAssessment as MlAssessment }
+    ...(data.aiAssessment && typeof data.aiAssessment === 'object'
+      ? { aiAssessment: data.aiAssessment as AiAssessment }
       : {}),
     ...(data.authenticityAssessment && typeof data.authenticityAssessment === 'object'
       ? {
-          authenticityAssessment:
-            data.authenticityAssessment as AuthenticityAssessment,
+          authenticityAssessment: {
+            ...(data.authenticityAssessment as AuthenticityAssessment),
+            source:
+              (data.authenticityAssessment as { source?: string }).source === 'gemini_ai'
+                ? 'gemini_ai'
+                : 'local_fallback',
+          },
         }
       : {}),
   };
@@ -144,29 +149,31 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
           .filter(Boolean)
       : [];
 
-  const safeMl: MlAssessment | undefined = report.mlAssessment
+  const safeAi: AiAssessment | undefined = report.aiAssessment
     ? {
-        status: report.mlAssessment.status,
-        fraudProbability:
-          report.mlAssessment.fraudProbability === null
+        status: report.aiAssessment.status,
+        model: clampString(report.aiAssessment.model, 64),
+        fraudLikelihoodScore:
+          report.aiAssessment.fraudLikelihoodScore === null
             ? null
             : Math.max(
                 0,
-                Math.min(100, Math.round(report.mlAssessment.fraudProbability))
+                Math.min(100, Math.round(report.aiAssessment.fraudLikelihoodScore))
               ),
         ruleBasedScore: Math.max(
           0,
-          Math.min(100, Math.round(report.mlAssessment.ruleBasedScore))
+          Math.min(100, Math.round(report.aiAssessment.ruleBasedScore))
         ),
         combinedScore: Math.max(
           0,
-          Math.min(100, Math.round(report.mlAssessment.combinedScore))
+          Math.min(100, Math.round(report.aiAssessment.combinedScore))
         ),
-        predictionLabel: clampString(report.mlAssessment.predictionLabel, 40),
-        modelVersion: clampString(report.mlAssessment.modelVersion, 64),
-        datasetName: clampString(report.mlAssessment.datasetName, 100),
-        topSignals: safeStringList(report.mlAssessment.topSignals, 320),
-        note: clampString(report.mlAssessment.note, 500),
+        predictionLabel: clampString(report.aiAssessment.predictionLabel, 40),
+        summary: clampString(report.aiAssessment.summary, 1000),
+        keyWarningSigns: safeStringList(report.aiAssessment.keyWarningSigns, 320),
+        verificationSteps: safeStringList(report.aiAssessment.verificationSteps, 320),
+        confidence: report.aiAssessment.confidence,
+        note: clampString(report.aiAssessment.note, 500),
       }
     : undefined;
 
@@ -223,7 +230,7 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
       .map((s) => clampString(s, 400)),
     disclaimer: clampString(report.disclaimer, 1000),
     createdAt: serverTimestamp(),
-    ...(safeMl ? { mlAssessment: safeMl } : {}),
+    ...(safeAi ? { aiAssessment: safeAi } : {}),
     ...(safeAuthenticity ? { authenticityAssessment: safeAuthenticity } : {}),
   };
 

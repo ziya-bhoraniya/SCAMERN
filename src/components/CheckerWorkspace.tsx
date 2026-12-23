@@ -6,7 +6,7 @@ import { analyzeDirectOfferLetter, analyzeOpportunity } from '../lib/analyzer';
 import { deleteUserAnalysis, saveUserAnalysis } from '../lib/analysesService';
 import { auth, FirestoreOperationError } from '../lib/firebase';
 import { DocumentExtractionResult } from '../lib/documentExtractor';
-import { enrichReportWithIntelligence } from '../lib/mlApiClient';
+import { enrichReportWithGeminiAI } from '../lib/aiApiClient';
 import { OfferLetterUpload } from './OfferLetterUpload';
 import { ReportView } from './ReportView';
 
@@ -131,7 +131,7 @@ export function CheckerWorkspace({
         user.uid,
         uploadedDoc.fileType
       );
-      const report = await enrichReportWithIntelligence({
+      const report = await enrichReportWithGeminiAI({
         baseReport,
         documentText: uploadedDoc.extractedText,
         fileType: uploadedDoc.fileType,
@@ -165,7 +165,7 @@ export function CheckerWorkspace({
         user.uid,
         uploadedDoc?.extractedText
       );
-      const report = await enrichReportWithIntelligence({
+      const report = await enrichReportWithGeminiAI({
         baseReport,
         documentText: uploadedDoc?.extractedText,
         fileType: uploadedDoc?.fileType,

@@ -124,9 +124,9 @@
           "format": "date-time",
           "description": "Server timestamp set via request.time upon creation."
         },
-        "mlAssessment": {
+        "aiAssessment": {
           "type": "object",
-          "description": "Optional ML fraud prediction summary (available, unavailable, or untrained) blended with rule-based score."
+          "description": "Optional Gemini AI fraud assessment summary blended with the deterministic rule-based score."
         },
         "authenticityAssessment": {
           "type": "object",

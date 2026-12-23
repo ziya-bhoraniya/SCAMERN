@@ -37,42 +37,48 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isValidMlAssessment(m) {
-      return m is map
-        && m.keys().hasAll([
+    function isValidAiAssessment(ai) {
+      return ai is map
+        && ai.keys().hasAll([
           'status',
-          'fraudProbability',
+          'model',
+          'fraudLikelihoodScore',
           'ruleBasedScore',
           'combinedScore',
           'predictionLabel',
-          'modelVersion',
-          'datasetName',
-          'topSignals',
+          'summary',
+          'keyWarningSigns',
+          'verificationSteps',
+          'confidence',
           'note'
         ])
-        && m.keys().hasOnly([
+        && ai.keys().hasOnly([
           'status',
-          'fraudProbability',
+          'model',
+          'fraudLikelihoodScore',
           'ruleBasedScore',
           'combinedScore',
           'predictionLabel',
-          'modelVersion',
-          'datasetName',
-          'topSignals',
+          'summary',
+          'keyWarningSigns',
+          'verificationSteps',
+          'confidence',
           'note'
         ])
-        && m.status in ['available', 'unavailable', 'untrained']
+        && ai.status in ['available', 'unavailable']
+        && ai.model is string && ai.model.size() <= 64
         && (
-          m.fraudProbability == null
-          || ((m.fraudProbability is int || m.fraudProbability is float) && m.fraudProbability >= 0 && m.fraudProbability <= 100)
+          ai.fraudLikelihoodScore == null
+          || ((ai.fraudLikelihoodScore is int || ai.fraudLikelihoodScore is float) && ai.fraudLikelihoodScore >= 0 && ai.fraudLikelihoodScore <= 100)
         )
-        && (m.ruleBasedScore is int || m.ruleBasedScore is float) && m.ruleBasedScore >= 0 && m.ruleBasedScore <= 100
-        && (m.combinedScore is int || m.combinedScore is float) && m.combinedScore >= 0 && m.combinedScore <= 100
-        && m.predictionLabel is string && m.predictionLabel.size() <= 40
-        && m.modelVersion is string && m.modelVersion.size() <= 64
-        && m.datasetName is string && m.datasetName.size() <= 100
-        && m.topSignals is list && m.topSignals.size() <= 6
-        && m.note is string && m.note.size() <= 500;
+        && (ai.ruleBasedScore is int || ai.ruleBasedScore is float) && ai.ruleBasedScore >= 0 && ai.ruleBasedScore <= 100
+        && (ai.combinedScore is int || ai.combinedScore is float) && ai.combinedScore >= 0 && ai.combinedScore <= 100
+        && ai.predictionLabel is string && ai.predictionLabel.size() <= 40
+        && ai.summary is string && ai.summary.size() <= 1000
+        && ai.keyWarningSigns is list && ai.keyWarningSigns.size() <= 6
+        && ai.verificationSteps is list && ai.verificationSteps.size() <= 6
+        && ai.confidence in ['low', 'moderate', 'high', 'insufficient_data']
+        && ai.note is string && ai.note.size() <= 500;
     }
 
     function isValidAuthenticityAssessment(a) {
@@ -113,7 +119,7 @@ service cloud.firestore {
         && a.consistencyFindings is list && a.consistencyFindings.size() <= 6
         && a.supportingEvidence is list && a.supportingEvidence.size() <= 6
         && a.disclaimer is string && a.disclaimer.size() >= 1 && a.disclaimer.size() <= 500
-        && a.source in ['python_fastapi', 'local_fallback'];
+        && a.source in ['gemini_ai', 'local_fallback'];
     }
 
     function isValidAnalysisReport(data, userId, analysisId) {
@@ -162,7 +168,7 @@ service cloud.firestore {
         'verificationChecklist',
         'disclaimer',
         'createdAt',
-        'mlAssessment',
+        'aiAssessment',
         'authenticityAssessment'
       ])
       && data.id is string && data.id == analysisId && isValidId(data.id)
@@ -221,7 +227,7 @@ service cloud.firestore {
       && data.verificationChecklist is list && data.verificationChecklist.size() >= 1 && data.verificationChecklist.size() <= 10
       && data.verificationChecklist[0] is string && data.verificationChecklist[0].size() >= 1 && data.verificationChecklist[0].size() <= 400
       && data.disclaimer is string && data.disclaimer.size() >= 1 && data.disclaimer.size() <= 1000
-      && (!('mlAssessment' in data) || isValidMlAssessment(data.mlAssessment))
+      && (!('aiAssessment' in data) || isValidAiAssessment(data.aiAssessment))
       && (!('authenticityAssessment' in data) || isValidAuthenticityAssessment(data.authenticityAssessment))
       && data.createdAt == request.time;
     }

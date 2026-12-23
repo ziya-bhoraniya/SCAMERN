@@ -66,15 +66,17 @@ export interface DocumentMetadata {
   pageCount?: number;
 }
 
-export interface MlAssessment {
-  status: 'available' | 'unavailable' | 'untrained';
-  fraudProbability: number | null;
+export interface AiAssessment {
+  status: 'available' | 'unavailable';
+  model: string;
+  fraudLikelihoodScore: number | null;
   ruleBasedScore: number;
   combinedScore: number;
   predictionLabel: string;
-  modelVersion: string;
-  datasetName: string;
-  topSignals: string[];
+  summary: string;
+  keyWarningSigns: string[];
+  verificationSteps: string[];
+  confidence: 'low' | 'moderate' | 'high' | 'insufficient_data';
   note: string;
 }
 
@@ -101,7 +103,7 @@ export interface AuthenticityAssessment {
   consistencyFindings: string[];
   supportingEvidence: string[];
   disclaimer: string;
-  source: 'python_fastapi' | 'local_fallback';
+  source: 'gemini_ai' | 'local_fallback';
 }
 
 export interface AnalysisReport {
@@ -116,6 +118,6 @@ export interface AnalysisReport {
   findings: SignalFinding[];
   verificationChecklist: string[];
   disclaimer: string;
-  mlAssessment?: MlAssessment;
+  aiAssessment?: AiAssessment;
   authenticityAssessment?: AuthenticityAssessment;
 }

@@ -438,55 +438,85 @@ export async function generateReportPdfDoc(report: AnalysisReport) {
     y += 4;
   }
 
-  // 5b. ML Fraud Prediction Summary
-  if (report.mlAssessment) {
-    const ml = report.mlAssessment;
+  // 5b. Gemini AI Fraud Assessment Summary
+  if (report.aiAssessment) {
+    const ai = report.aiAssessment;
     drawSectionHeading(
-      'Section A: Machine Learning Fraud Prediction',
-      ml.status === 'available'
-        ? `Model: ${ml.modelVersion} | Dataset: ${ml.datasetName}`
-        : 'Python FastAPI + scikit-learn fraud classifier status'
+      'Section A: Gemini AI Fraud Assessment',
+      ai.status === 'available'
+        ? `Model: ${ai.model} | ${getConfidenceLabel(ai.confidence)}`
+        : 'Server-side Gemini AI fraud assessment status'
     );
 
-    const mlText =
-      ml.status === 'available' && ml.fraudProbability !== null
-        ? `ML Fraud Probability: ${ml.fraudProbability}% (${ml.predictionLabel})  |  Rule-Based Score: ${ml.ruleBasedScore}%  |  Combined Score: ${ml.combinedScore}%`
-        : `Status: ${ml.predictionLabel} — ${ml.note}`;
+    const scoreLine =
+      ai.status === 'available' && ai.fraudLikelihoodScore !== null
+        ? `AI Fraud Likelihood: ${ai.fraudLikelihoodScore}% (${ai.predictionLabel})  |  Rule-Based Score: ${ai.ruleBasedScore}%  |  Combined Score: ${ai.combinedScore}%`
+        : `Status: ${ai.predictionLabel} - ${ai.note}`;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
+    const aiScoreLines = doc.splitTextToSize(
+      sanitizePdfText(scoreLine),
+      contentWidth - 10
+    );
 
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.8);
-    const mlLines = doc.splitTextToSize(sanitizePdfText(mlText), contentWidth - 10);
-    const signalLines =
-      ml.status === 'available' && ml.topSignals.length > 0
+    doc.setFontSize(8.4);
+    const summaryBlockLines =
+      ai.status === 'available' && ai.summary
+        ? doc.splitTextToSize(sanitizePdfText(ai.summary), contentWidth - 10)
+        : [];
+    const warningLines =
+      ai.status === 'available' && ai.keyWarningSigns.length > 0
         ? doc.splitTextToSize(
-            sanitizePdfText(`Top ML signals: ${ml.topSignals.join('; ')}`),
+            sanitizePdfText(`Key AI warning signs: ${ai.keyWarningSigns.join('; ')}`),
             contentWidth - 10
           )
         : [];
-    const mlCardH = 8 + mlLines.length * 4 + (signalLines.length > 0 ? signalLines.length * 3.8 + 2 : 0);
-    ensureSpace(mlCardH + 4);
+
+    const aiCardH =
+      8 +
+      aiScoreLines.length * 4 +
+      (summaryBlockLines.length > 0 ? summaryBlockLines.length * 3.8 + 2 : 0) +
+      (warningLines.length > 0 ? warningLines.length * 3.7 + 2 : 0);
+    ensureSpace(aiCardH + 4);
 
     doc.setFillColor(...COLORS.cardBlue);
     doc.setDrawColor(...COLORS.borderBlue);
     doc.setLineWidth(0.3);
-    doc.roundedRect(marginX, y, contentWidth, mlCardH, 2, 2, 'FD');
+    doc.roundedRect(marginX, y, contentWidth, aiCardH, 2, 2, 'FD');
 
+    let ay = y + 6;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.8);
     doc.setTextColor(...COLORS.navyText);
-    doc.text(mlLines, marginX + 5, y + 6);
-    if (signalLines.length > 0) {
+    doc.text(aiScoreLines, marginX + 5, ay);
+    ay += aiScoreLines.length * 4 + 1.5;
+
+    if (summaryBlockLines.length > 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.4);
+      doc.setTextColor(...COLORS.navyText);
+      doc.text(summaryBlockLines, marginX + 5, ay);
+      ay += summaryBlockLines.length * 3.8 + 1.8;
+    }
+
+    if (warningLines.length > 0) {
+      doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(...COLORS.mutedText);
-      doc.text(signalLines, marginX + 5, y + 6 + mlLines.length * 4 + 1.5);
+      doc.text(warningLines, marginX + 5, ay);
     }
-    y += mlCardH + 7;
+    y += aiCardH + 7;
   }
 
   // 5c. Document Authenticity Assessment (AI-Generated Content Likelihood)
   if (report.authenticityAssessment) {
     const auth = report.authenticityAssessment;
+    const authSource = auth.source === 'gemini_ai' ? 'Gemini AI' : 'Local analysis';
     drawSectionHeading(
       'Section B: Document Authenticity Assessment',
-      `${getAuthenticityLabel(auth.likelihoodLevel)} | ${getConfidenceLabel(auth.confidence)} | ${auth.wordCount} words analyzed`
+      `${getAuthenticityLabel(auth.likelihoodLevel)} | ${getConfidenceLabel(auth.confidence)} | ${auth.wordCount} words | ${authSource}`
     );
 
     const blocks: Array<{ label: string; lines: string[] }> = [
