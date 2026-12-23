@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "AnalysisReport": {
+      "title": "AnalysisReport",
+      "description": "A private, user-owned internship or job offer risk analysis report.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Client-generated alphanumeric report identifier matching the document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who owns this report."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["internship", "job"],
+          "description": "Whether the analyzed opportunity is an internship or full-time job offer."
+        },
+        "companyName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "roleTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "compensation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "workMode": {
+          "type": "string",
+          "enum": ["Remote", "Hybrid", "On-site", "Not specified"]
+        },
+        "recruiterDomain": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^[^@\\s]*$",
+          "description": "Domain name only; any email local-part before @ is stripped before saving."
+        },
+        "contactChannel": {
+          "type": "string",
+          "enum": [
+            "Corporate Email",
+            "Free Webmail (e.g., Gmail/Yahoo)",
+            "Messaging App (WhatsApp/Telegram)",
+            "Job Portal Message",
+            "Not provided"
+          ]
+        },
+        "interviewProcess": {
+          "type": "string",
+          "enum": [
+            "Multiple Structured Rounds",
+            "Single Video/Phone Call",
+            "Text/Chat Only",
+            "No Interview Held",
+            "Not yet scheduled"
+          ]
+        },
+        "paymentMentioned": {
+          "type": "string",
+          "enum": [
+            "None mentioned",
+            "Registration or training fee",
+            "Security deposit / refundable fee",
+            "Equipment / software purchase request"
+          ]
+        },
+        "offerUrgency": {
+          "type": "string",
+          "enum": [
+            "Standard timeline",
+            "Same-day pressure (< 24 hours)",
+            "Not specified"
+          ]
+        },
+        "sourcePlatform": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "offerSummary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "riskPercentage": {
+          "type": "number",
+          "description": "Estimated risk indicator between 0 and 100 (must match overallLevel band: 0-30 low_concern, 31-60 needs_review, 61-100 high_caution)."
+        },
+        "overallLevel": {
+          "type": "string",
+          "enum": ["low_concern", "needs_review", "high_caution"]
+        },
+        "overallSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "findings": {
+          "type": "array",
+          "description": "Bounded list (1 to 10) of structured signal findings with exact keys and bounded string fields."
+        },
+        "verificationChecklist": {
+          "type": "array",
+          "description": "Bounded list (1 to 10) of recommended verification step strings (max 400 chars)."
+        },
+        "disclaimer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via request.time upon creation."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "kind",
+        "companyName",
+        "roleTitle",
+        "compensation",
+        "workMode",
+        "recruiterDomain",
+        "contactChannel",
+        "interviewProcess",
+        "paymentMentioned",
+        "offerUrgency",
+        "sourcePlatform",
+        "offerSummary",
+        "riskPercentage",
+        "overallLevel",
+        "overallSummary",
+        "findings",
+        "verificationChecklist",
+        "disclaimer",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AnalysisReport" },
+      "description": "Private analysis reports strictly scoped to the authenticated owner userId."
+    }
+  }
+}

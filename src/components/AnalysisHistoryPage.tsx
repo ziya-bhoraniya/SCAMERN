@@ -1,0 +1,294 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Eye,
+  Trash2,
+} from 'lucide-react';
+import { AnalysisReport, OpportunityKind, PageRoute } from '../types';
+import { getLevelLabel } from '../lib/analyzer';
+import { deleteUserAnalysis } from '../lib/analysesService';
+import { ReportView } from './ReportView';
+
+interface AnalysisHistoryPageProps {
+  reports: AnalysisReport[];
+  loading: boolean;
+  error: string | null;
+  onReportDeleted: (id: string) => void;
+  onNavigate: (route: PageRoute) => void;
+}
+
+export function AnalysisHistoryPage({
+  reports,
+  loading,
+  error,
+  onReportDeleted,
+  onNavigate,
+}: AnalysisHistoryPageProps) {
+  const [filter, setFilter] = useState<'all' | OpportunityKind>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const selectedReport = useMemo(
+    () => reports.find((r) => r.id === selectedId) ?? null,
+    [reports, selectedId]
+  );
+
+  const filtered = useMemo(
+    () =>
+      filter === 'all'
+        ? reports
+        : reports.filter((r) => r.input.kind === filter),
+    [reports, filter]
+  );
+
+  const handleDelete = async (id: string) => {
+    setDeletingId(id);
+    setActionError(null);
+    try {
+      await deleteUserAnalysis(id);
+      onReportDeleted(id);
+      setConfirmDeleteId(null);
+      if (selectedId === id) setSelectedId(null);
+    } catch {
+      setActionError('Unable to delete this analysis. Please try again.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  return (
+    <div className="bg-[#FFFFFF] min-h-[calc(100vh-4rem)] py-12 lg:py-16">
+      <div className="max-w-4xl mx-auto px-5 sm:px-8 space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold text-[#4169A8] mb-2">
+              Private Analysis History
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#172B4D] tracking-tight">
+              Your checked opportunities
+            </h1>
+            <p className="mt-2 text-sm sm:text-base text-[#4A5D7A]">
+              Only you can view or delete reports saved to your account.
+            </p>
+          </div>
+
+          {!selectedReport && reports.length > 0 && (
+            <div className="inline-flex items-center gap-1 p-1 bg-[#EAF2FF] border border-[#D6E3F8] rounded-xl self-start sm:self-auto">
+              {(
+                [
+                  { value: 'all', label: 'All' },
+                  { value: 'internship', label: 'Internships' },
+                  { value: 'job', label: 'Job Offers' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => setFilter(tab.value)}
+                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    filter === tab.value
+                      ? 'bg-[#4169A8] text-[#FFFFFF] shadow-sm'
+                      : 'text-[#4A5D7A] hover:text-[#172B4D]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {(error || actionError) && (
+          <div
+            role="alert"
+            className="p-4 rounded-xl bg-[#FEF2F2] border border-[#F5C7C7] text-sm text-[#9B1C1C] flex items-start gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{actionError || error}</span>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="scamern-card p-12 text-center space-y-3">
+            <div className="w-9 h-9 border-3 border-[#D6E3F8] border-t-[#4169A8] rounded-full animate-spin mx-auto" />
+            <p className="text-sm text-[#4A5D7A]">
+              Loading your private analysis history...
+            </p>
+          </div>
+        ) : selectedReport ? (
+          <ReportView
+            report={selectedReport}
+            backLabel="Back to History"
+            onBack={() => setSelectedId(null)}
+            onRunAnother={() =>
+              onNavigate(
+                selectedReport.input.kind === 'internship'
+                  ? 'internship-checker'
+                  : 'job-checker'
+              )
+            }
+            onDelete={handleDelete}
+            deleting={deletingId === selectedReport.id}
+          />
+        ) : reports.length === 0 ? (
+          <div className="scamern-card p-12 text-center space-y-5">
+            <p className="text-base font-medium text-[#172B4D]">
+              No analysis yet. Your checked opportunities will appear here.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => onNavigate('internship-checker')}
+                className="scamern-btn-primary"
+              >
+                Open Internship Checker
+                <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('job-checker')}
+                className="scamern-btn-primary"
+              >
+                Open Job Offer Checker
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="scamern-card p-12 text-center space-y-4">
+            <p className="text-sm text-[#4A5D7A]">
+              No analyses in this category yet.
+            </p>
+            <button
+              type="button"
+              onClick={() => setFilter('all')}
+              className="scamern-btn-secondary"
+            >
+              Show All
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4 animate-fade-in">
+            {filtered.map((report) => {
+              const isHigh = report.overallLevel === 'high_caution';
+              const isReview = report.overallLevel === 'needs_review';
+              const colorClass = isHigh
+                ? 'text-[#9B1C1C]'
+                : isReview
+                ? 'text-[#9A5B0A]'
+                : 'text-[#0F766E]';
+              const barColor = isHigh
+                ? 'bg-[#DC2626]'
+                : isReview
+                ? 'bg-[#D97706]'
+                : 'bg-[#0D9488]';
+              const isConfirming = confirmDeleteId === report.id;
+              const isDeletingThis = deletingId === report.id;
+
+              return (
+                <article
+                  key={report.id}
+                  className="scamern-card scamern-card-interactive p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#5A6B86]">
+                      <span className="font-mono tabular-nums">{report.id}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {report.input.kind === 'internship'
+                          ? 'Internship'
+                          : 'Job Offer'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{report.createdAt}</span>
+                    </div>
+                    <h2 className="font-display text-lg font-bold text-[#172B4D] truncate">
+                      {report.input.companyName}
+                    </h2>
+                    <p className="text-sm text-[#4A5D7A] truncate">
+                      {report.input.roleTitle}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 shrink-0">
+                    <div className="w-32">
+                      <div className="flex items-baseline justify-between gap-2 mb-1">
+                        <span
+                          className={`font-display text-lg font-extrabold tabular-nums ${colorClass}`}
+                        >
+                          {report.riskPercentage}%
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold ${colorClass}`}
+                        >
+                          {isHigh ? (
+                            <AlertTriangle className="w-3 h-3" />
+                          ) : isReview ? (
+                            <Eye className="w-3 h-3" />
+                          ) : (
+                            <CheckCircle2 className="w-3 h-3" />
+                          )}
+                          {getLevelLabel(report.overallLevel)}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-[#EAF2FF] border border-[#D6E3F8] rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${barColor}`}
+                          style={{ width: `${report.riskPercentage}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(report.id)}
+                        className="scamern-btn-primary py-2 px-4 text-xs"
+                      >
+                        View Report
+                      </button>
+
+                      {!isConfirming ? (
+                        <button
+                          type="button"
+                          aria-label={`Delete report for ${report.input.companyName}`}
+                          onClick={() => setConfirmDeleteId(report.id)}
+                          className="p-2 rounded-lg text-[#5A6B86] hover:text-[#9B1C1C] hover:bg-[#FEF2F2] transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isDeletingThis}
+                            onClick={() => handleDelete(report.id)}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#9B1C1C] hover:bg-[#7F1D1D] rounded-lg cursor-pointer disabled:opacity-60"
+                          >
+                            {isDeletingThis ? '...' : 'Delete'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isDeletingThis}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1.5 text-xs font-medium text-[#4A5D7A] hover:text-[#172B4D] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

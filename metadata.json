@@ -1,0 +1,6 @@
+{
+  "name": "SCAMERN",
+  "description": "Verify Before You Apply. An AI-powered Job and Internship Fraud Detection Platform that helps students, freshers, and job seekers review opportunities for warning signs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

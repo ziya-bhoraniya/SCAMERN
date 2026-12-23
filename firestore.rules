@@ -1,0 +1,166 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable zero-trust helpers
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidFinding(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'category', 'title', 'level', 'observation', 'recommendedAction'])
+        && item.keys().hasOnly(['id', 'category', 'title', 'level', 'observation', 'recommendedAction'])
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 64
+        && item.category in ['Company Signals', 'Recruiter Channel', 'Offer Letter Terms', 'Payment & Fees']
+        && item.title is string && item.title.size() >= 1 && item.title.size() <= 300
+        && item.level in ['low_concern', 'needs_review', 'high_caution']
+        && item.observation is string && item.observation.size() >= 1 && item.observation.size() <= 1000
+        && item.recommendedAction is string && item.recommendedAction.size() >= 1 && item.recommendedAction.size() <= 1000;
+    }
+
+    function isValidChecklistItem(item) {
+      return item is string && item.size() >= 1 && item.size() <= 400;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUid(uid) {
+      return uid is string && uid.size() >= 1 && uid.size() <= 128 && uid.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAnalysisReport(data, userId, analysisId) {
+      return data.keys().hasAll([
+        'id',
+        'ownerId',
+        'kind',
+        'companyName',
+        'roleTitle',
+        'compensation',
+        'workMode',
+        'recruiterDomain',
+        'contactChannel',
+        'interviewProcess',
+        'paymentMentioned',
+        'offerUrgency',
+        'sourcePlatform',
+        'offerSummary',
+        'riskPercentage',
+        'overallLevel',
+        'overallSummary',
+        'findings',
+        'verificationChecklist',
+        'disclaimer',
+        'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id',
+        'ownerId',
+        'kind',
+        'companyName',
+        'roleTitle',
+        'compensation',
+        'workMode',
+        'recruiterDomain',
+        'contactChannel',
+        'interviewProcess',
+        'paymentMentioned',
+        'offerUrgency',
+        'sourcePlatform',
+        'offerSummary',
+        'riskPercentage',
+        'overallLevel',
+        'overallSummary',
+        'findings',
+        'verificationChecklist',
+        'disclaimer',
+        'createdAt'
+      ])
+      && data.id is string && data.id == analysisId && isValidId(data.id)
+      && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
+      && data.kind in ['internship', 'job']
+      && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 200
+      && data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 200
+      && data.compensation is string && data.compensation.size() <= 200
+      && data.workMode in ['Remote', 'Hybrid', 'On-site', 'Not specified']
+      && data.recruiterDomain is string && data.recruiterDomain.size() <= 200
+      && data.recruiterDomain.matches('^[^@\\s]*$')
+      && data.contactChannel in [
+        'Corporate Email',
+        'Free Webmail (e.g., Gmail/Yahoo)',
+        'Messaging App (WhatsApp/Telegram)',
+        'Job Portal Message',
+        'Not provided'
+      ]
+      && data.interviewProcess in [
+        'Multiple Structured Rounds',
+        'Single Video/Phone Call',
+        'Text/Chat Only',
+        'No Interview Held',
+        'Not yet scheduled'
+      ]
+      && data.paymentMentioned in [
+        'None mentioned',
+        'Registration or training fee',
+        'Security deposit / refundable fee',
+        'Equipment / software purchase request'
+      ]
+      && data.offerUrgency in [
+        'Standard timeline',
+        'Same-day pressure (< 24 hours)',
+        'Not specified'
+      ]
+      && data.sourcePlatform is string && data.sourcePlatform.size() <= 200
+      && data.offerSummary is string && data.offerSummary.size() <= 4000
+      && (data.riskPercentage is int || data.riskPercentage is float)
+      && data.riskPercentage >= 0 && data.riskPercentage <= 100
+      && data.overallLevel in ['low_concern', 'needs_review', 'high_caution']
+      && (
+        (data.overallLevel == 'low_concern' && data.riskPercentage <= 30)
+        || (data.overallLevel == 'needs_review' && data.riskPercentage >= 31 && data.riskPercentage <= 60)
+        || (data.overallLevel == 'high_caution' && data.riskPercentage >= 61)
+      )
+      && data.overallSummary is string && data.overallSummary.size() >= 1 && data.overallSummary.size() <= 2000
+      && data.findings is list && data.findings.size() >= 1 && data.findings.size() <= 10
+      && isValidFinding(data.findings[0])
+      && (data.findings.size() < 2 || isValidFinding(data.findings[1]))
+      && (data.findings.size() < 3 || isValidFinding(data.findings[2]))
+      && (data.findings.size() < 4 || isValidFinding(data.findings[3]))
+      && data.verificationChecklist is list && data.verificationChecklist.size() >= 1 && data.verificationChecklist.size() <= 10
+      && isValidChecklistItem(data.verificationChecklist[0])
+      && (data.verificationChecklist.size() < 2 || isValidChecklistItem(data.verificationChecklist[1]))
+      && (data.verificationChecklist.size() < 3 || isValidChecklistItem(data.verificationChecklist[2]))
+      && (data.verificationChecklist.size() < 4 || isValidChecklistItem(data.verificationChecklist[3]))
+      && data.disclaimer is string && data.disclaimer.size() >= 1 && data.disclaimer.size() <= 1000
+      && data.createdAt == request.time;
+    }
+
+    match /users/{userId}/analyses/{analysisId} {
+      allow get: if isOwner(userId) && isValidUid(userId) && isValidId(analysisId) && existing().ownerId == request.auth.uid;
+      allow list: if isOwner(userId) && isValidUid(userId) && existing().ownerId == request.auth.uid;
+      allow create: if isOwner(userId) && isValidUid(userId) && isValidId(analysisId) && isValidAnalysisReport(incoming(), userId, analysisId);
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidUid(userId) && isValidId(analysisId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

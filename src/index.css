@@ -1,0 +1,238 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-primary: #4169a8;
+  --color-navy-accent: #254778;
+  --color-navy-text: #172b4d;
+  --color-navy-muted: #4a5d7a;
+  --color-blue-soft: #eaf2ff;
+  --color-blue-card: #f5f8ff;
+  --color-blue-border: #d6e3f8;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: #172b4d;
+    background-color: #ffffff;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #172b4d;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Bright white & soft blue hero gradient canvas */
+.scamern-hero-surface {
+  background:
+    radial-gradient(900px circle at 82% 28%, rgba(65, 105, 168, 0.12), transparent 58%),
+    radial-gradient(700px circle at 12% 85%, rgba(234, 242, 255, 0.9), transparent 62%),
+    linear-gradient(180deg, #ffffff 0%, #f5f8ff 58%, #eaf2ff 100%);
+}
+
+/* Subtle 3D floating studio surface for visual cards */
+.scamern-3d-frame {
+  background: linear-gradient(145deg, #ffffff 0%, #f0f6ff 100%);
+  border: 1px solid #d6e3f8;
+  border-radius: 1.5rem;
+  box-shadow:
+    0 2px 4px rgba(23, 43, 77, 0.04),
+    0 18px 40px -16px rgba(65, 105, 168, 0.22),
+    0 32px 60px -28px rgba(37, 71, 120, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Consistent light navy blue primary button across the entire app */
+.scamern-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.72rem 1.4rem;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #ffffff;
+  background: linear-gradient(180deg, #4b74b5 0%, #4169a8 100%);
+  border: 1px solid #385d97;
+  border-radius: 0.75rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow:
+    0 1px 2px rgba(23, 43, 77, 0.12),
+    0 8px 18px -8px rgba(65, 105, 168, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: background 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scamern-btn-primary:hover {
+  background: linear-gradient(180deg, #355b93 0%, #254778 100%);
+  border-color: #254778;
+  transform: translateY(-1px);
+  box-shadow:
+    0 3px 8px rgba(23, 43, 77, 0.16),
+    0 12px 24px -8px rgba(37, 71, 120, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.scamern-btn-primary:active {
+  transform: translateY(0);
+}
+
+.scamern-btn-primary:focus-visible {
+  outline: 2px solid #254778;
+  outline-offset: 2px;
+}
+
+.scamern-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.72rem 1.4rem;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #172b4d;
+  background-color: #ffffff;
+  border: 1px solid #c6d7f2;
+  border-radius: 0.75rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.04);
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scamern-btn-secondary:hover {
+  background-color: #eaf2ff;
+  border-color: #4169a8;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -4px rgba(65, 105, 168, 0.18);
+}
+
+.scamern-btn-secondary:focus-visible {
+  outline: 2px solid #4169a8;
+  outline-offset: 2px;
+}
+
+/* Soft 3D card surface (#F5F8FF) with crisp subtle depth */
+.scamern-card {
+  background-color: #f5f8ff;
+  border: 1px solid #dbe6f8;
+  border-radius: 1.25rem;
+  box-shadow:
+    0 2px 4px rgba(23, 43, 77, 0.03),
+    0 12px 30px -14px rgba(65, 105, 168, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.scamern-card-interactive {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.scamern-card-interactive:hover {
+  transform: translateY(-4px);
+  border-color: #b4cbeee6;
+  box-shadow:
+    0 6px 14px rgba(23, 43, 77, 0.05),
+    0 22px 44px -16px rgba(65, 105, 168, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Clean white form field styling */
+.scamern-input {
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  font-size: 0.875rem;
+  color: #172b4d;
+  background-color: #ffffff;
+  border: 1px solid #cbd9f0;
+  border-radius: 0.625rem;
+  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.03);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.scamern-input::placeholder {
+  color: #6b7d99;
+}
+
+.scamern-input:focus {
+  outline: none;
+  border-color: #4169a8;
+  box-shadow: 0 0 0 3px rgba(65, 105, 168, 0.18);
+}
+
+@keyframes fadeInSoft {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes floatGentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInSoft 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-float-gentle {
+  animation: floatGentle 6s ease-in-out infinite;
+}

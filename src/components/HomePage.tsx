@@ -1,0 +1,254 @@
+import {
+  ArrowRight,
+  ClipboardCheck,
+  FileText,
+  ScanSearch,
+  Send,
+  ShieldCheck,
+} from 'lucide-react';
+import { ASSETS } from '../lib/assets';
+import { PageRoute } from '../types';
+import { SafeImage } from './SafeImage';
+
+interface HomePageProps {
+  onNavigate: (route: PageRoute) => void;
+}
+
+const STEPS = [
+  {
+    number: '01',
+    icon: Send,
+    title: 'Submit Details',
+    description:
+      'Enter non-sensitive role, recruiter, and payment details into the checker.',
+  },
+  {
+    number: '02',
+    icon: ScanSearch,
+    title: 'Review Signals',
+    description:
+      'SCAMERN evaluates sender channels, deadlines, interview format, and fees.',
+  },
+  {
+    number: '03',
+    icon: ShieldCheck,
+    title: 'Risk Estimate',
+    description:
+      'Receive a clear 0–100% estimated risk indicator with a plain label.',
+  },
+  {
+    number: '04',
+    icon: ClipboardCheck,
+    title: 'Verify Next Steps',
+    description:
+      'Follow a practical checklist before applying, signing, or responding.',
+  },
+] as const;
+
+export function HomePage({ onNavigate }: HomePageProps) {
+  return (
+    <div className="bg-[#FFFFFF]">
+      {/* 1. Light White & Soft Blue 3D Hero Section */}
+      <section className="scamern-hero-surface border-b border-[#D6E3F8]">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-24">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
+            <div className="lg:col-span-6 animate-fade-in">
+              <p className="text-sm font-semibold text-[#4169A8] mb-3.5">
+                Verify Before You Apply.
+              </p>
+
+              <h1
+                className="font-display font-extrabold text-[#172B4D] tracking-tight leading-[1.06] text-balance"
+                style={{ fontSize: 'clamp(2.4rem, 4.4vw, 3.65rem)' }}
+              >
+                Not Sure If It&apos;s a Real Job?
+              </h1>
+
+              <p className="mt-6 text-base sm:text-lg leading-relaxed text-[#4A5D7A] max-w-lg">
+                Verify internships and job offers before you apply. Stay
+                informed, stay protected.
+              </p>
+
+              <div className="mt-9 flex flex-wrap items-center gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('internship-checker')}
+                  className="scamern-btn-primary"
+                >
+                  Check an Opportunity
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('about')}
+                  className="scamern-btn-secondary"
+                >
+                  How It Protects You
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 animate-fade-in">
+              <div className="scamern-3d-frame overflow-hidden p-2.5 animate-float-gentle">
+                <div className="aspect-[16/10] w-full rounded-2xl overflow-hidden bg-[#EAF2FF]">
+                  <SafeImage
+                    src={ASSETS.heroShield}
+                    alt="3D translucent blue and white cybersecurity verification shield"
+                    fallbackLabel="SCAMERN Protection Shield"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Two Matching 3D Service Cards on Pure White */}
+      <section className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
+        <div className="max-w-2xl mb-12">
+          <p className="text-sm font-semibold text-[#4169A8] mb-2">Checkers</p>
+          <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#172B4D] text-balance">
+            Choose what you want to review
+          </h2>
+          <p className="mt-3 text-base text-[#4A5D7A] leading-relaxed">
+            Focused verification tools designed for internships and full-time
+            job offers.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <article className="scamern-card scamern-card-interactive overflow-hidden flex flex-col">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EAF2FF] border-b border-[#D6E3F8]">
+              <SafeImage
+                src={ASSETS.internshipMagnifier}
+                alt="3D magnifying glass inspecting a white internship document card"
+                fallbackLabel="Internship Checker"
+                className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+              />
+            </div>
+            <div className="p-7 sm:p-8 flex flex-col flex-1">
+              <h3 className="font-display text-2xl font-bold text-[#172B4D] tracking-tight">
+                Internship Checker
+              </h3>
+              <p className="mt-3 text-sm sm:text-base text-[#4A5D7A] leading-relaxed flex-1">
+                Check stipend terms, training or registration fees, recruiter
+                domains, and offer urgency before accepting an internship.
+              </p>
+              <div className="mt-7">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('internship-checker')}
+                  className="scamern-btn-primary"
+                >
+                  Open Internship Checker
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article className="scamern-card scamern-card-interactive overflow-hidden flex flex-col">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EAF2FF] border-b border-[#D6E3F8]">
+              <SafeImage
+                src={ASSETS.jobDocument}
+                alt="3D layered job offer document folder with a navy checkmark shield"
+                fallbackLabel="Job Offer Checker"
+                className="w-full h-full object-cover transition-transform duration-300 hover:scale-[1.03]"
+              />
+            </div>
+            <div className="p-7 sm:p-8 flex flex-col flex-1">
+              <h3 className="font-display text-2xl font-bold text-[#172B4D] tracking-tight">
+                Job Offer Checker
+              </h3>
+              <p className="mt-3 text-sm sm:text-base text-[#4A5D7A] leading-relaxed flex-1">
+                Review interview format, equipment purchase requests, sender
+                channels, and acceptance deadlines on full-time job offers.
+              </p>
+              <div className="mt-7">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('job-checker')}
+                  className="scamern-btn-primary"
+                >
+                  Open Job Offer Checker
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* 3. How It Works on Soft Blue Band (#EAF2FF) */}
+      <section className="bg-[#EAF2FF] border-y border-[#D6E3F8]">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
+          <div className="max-w-xl mb-14">
+            <p className="text-sm font-semibold text-[#4169A8] mb-2">
+              How It Works
+            </p>
+            <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#172B4D]">
+              Simple review in four steps
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {STEPS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.number}
+                  className="rounded-2xl bg-[#FFFFFF] border border-[#D6E3F8] p-6 shadow-[0_8px_24px_-14px_rgba(65,105,168,0.18)] flex flex-col"
+                >
+                  <div className="flex items-center justify-between gap-3 mb-5">
+                    <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#EAF2FF] to-[#FFFFFF] border border-[#D6E3F8] flex items-center justify-center text-[#4169A8] shadow-sm shrink-0">
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="font-mono text-xs font-semibold text-[#4169A8] tabular-nums">
+                      {item.number}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-lg font-bold text-[#172B4D] tracking-tight">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#4A5D7A]">
+                    {item.description}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Closing Strip on Pure White */}
+      <section className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
+        <div className="scamern-card p-8 sm:p-12 flex flex-col md:flex-row md:items-center justify-between gap-8">
+          <div className="flex items-start gap-4 max-w-xl">
+            <span className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#4B74B5] to-[#254778] flex items-center justify-center text-[#FFFFFF] shadow-[0_6px_16px_-6px_rgba(65,105,168,0.5)] shrink-0">
+              <FileText className="w-6 h-6" />
+            </span>
+            <div>
+              <h2 className="font-display text-2xl font-bold text-[#172B4D] tracking-tight">
+                Ready to check an offer?
+              </h2>
+              <p className="mt-2 text-sm sm:text-base text-[#4A5D7A] leading-relaxed">
+                Past checks are saved privately under your account on the
+                Analysis History page.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('history')}
+            className="scamern-btn-primary self-start md:self-auto"
+          >
+            View Analysis History
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
