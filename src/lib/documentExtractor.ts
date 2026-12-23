@@ -1,3 +1,4 @@
+import type { DocumentMetadata } from '../types';
 import {
   extractTextFromPdf,
   formatFileSize,
@@ -38,6 +39,7 @@ export interface DocumentExtractionResult {
   wordCount: number;
   extractedText: string;
   truncated: boolean;
+  metadata?: DocumentMetadata;
 }
 
 export { formatFileSize };
@@ -183,6 +185,7 @@ export async function extractTextFromDocument(
       wordCount: countWords(pdfResult.extractedText),
       extractedText: pdfResult.extractedText,
       truncated: pdfResult.truncated,
+      metadata: pdfResult.metadata,
     };
   } catch (error) {
     if (error instanceof PdfExtractionError) {

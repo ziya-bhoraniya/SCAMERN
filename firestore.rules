@@ -37,6 +37,85 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isValidMlAssessment(m) {
+      return m is map
+        && m.keys().hasAll([
+          'status',
+          'fraudProbability',
+          'ruleBasedScore',
+          'combinedScore',
+          'predictionLabel',
+          'modelVersion',
+          'datasetName',
+          'topSignals',
+          'note'
+        ])
+        && m.keys().hasOnly([
+          'status',
+          'fraudProbability',
+          'ruleBasedScore',
+          'combinedScore',
+          'predictionLabel',
+          'modelVersion',
+          'datasetName',
+          'topSignals',
+          'note'
+        ])
+        && m.status in ['available', 'unavailable', 'untrained']
+        && (
+          m.fraudProbability == null
+          || ((m.fraudProbability is int || m.fraudProbability is float) && m.fraudProbability >= 0 && m.fraudProbability <= 100)
+        )
+        && (m.ruleBasedScore is int || m.ruleBasedScore is float) && m.ruleBasedScore >= 0 && m.ruleBasedScore <= 100
+        && (m.combinedScore is int || m.combinedScore is float) && m.combinedScore >= 0 && m.combinedScore <= 100
+        && m.predictionLabel is string && m.predictionLabel.size() <= 40
+        && m.modelVersion is string && m.modelVersion.size() <= 64
+        && m.datasetName is string && m.datasetName.size() <= 100
+        && m.topSignals is list && m.topSignals.size() <= 6
+        && m.note is string && m.note.size() <= 500;
+    }
+
+    function isValidAuthenticityAssessment(a) {
+      return a is map
+        && a.keys().hasAll([
+          'likelihoodLevel',
+          'confidence',
+          'wordCount',
+          'summary',
+          'aiIndicators',
+          'humanIndicators',
+          'metadataObservations',
+          'consistencyFindings',
+          'supportingEvidence',
+          'disclaimer',
+          'source'
+        ])
+        && a.keys().hasOnly([
+          'likelihoodLevel',
+          'confidence',
+          'wordCount',
+          'summary',
+          'aiIndicators',
+          'humanIndicators',
+          'metadataObservations',
+          'consistencyFindings',
+          'supportingEvidence',
+          'disclaimer',
+          'source'
+        ])
+        && a.likelihoodLevel in ['lower', 'mixed', 'elevated', 'inconclusive']
+        && a.confidence in ['low', 'moderate', 'high', 'insufficient_data']
+        && (a.wordCount is int || a.wordCount is float) && a.wordCount >= 0 && a.wordCount <= 50000
+        && a.summary is string && a.summary.size() >= 1 && a.summary.size() <= 1000
+        && a.aiIndicators is list && a.aiIndicators.size() <= 6
+        && a.humanIndicators is list && a.humanIndicators.size() <= 6
+        && a.metadataObservations is list && a.metadataObservations.size() <= 6
+        && a.consistencyFindings is list && a.consistencyFindings.size() <= 6
+        && a.supportingEvidence is list && a.supportingEvidence.size() <= 6
+        && a.disclaimer is string && a.disclaimer.size() >= 1 && a.disclaimer.size() <= 500
+        && a.source in ['python_fastapi', 'local_fallback'];
+    }
+
     function isValidAnalysisReport(data, userId, analysisId) {
       return data.keys().hasAll([
         'id',
@@ -82,7 +161,9 @@ service cloud.firestore {
         'findings',
         'verificationChecklist',
         'disclaimer',
-        'createdAt'
+        'createdAt',
+        'mlAssessment',
+        'authenticityAssessment'
       ])
       && data.id is string && data.id == analysisId && isValidId(data.id)
       && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
@@ -140,6 +221,8 @@ service cloud.firestore {
       && data.verificationChecklist is list && data.verificationChecklist.size() >= 1 && data.verificationChecklist.size() <= 10
       && data.verificationChecklist[0] is string && data.verificationChecklist[0].size() >= 1 && data.verificationChecklist[0].size() <= 400
       && data.disclaimer is string && data.disclaimer.size() >= 1 && data.disclaimer.size() <= 1000
+      && (!('mlAssessment' in data) || isValidMlAssessment(data.mlAssessment))
+      && (!('authenticityAssessment' in data) || isValidAuthenticityAssessment(data.authenticityAssessment))
       && data.createdAt == request.time;
     }
 

@@ -11,7 +11,14 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
-import { AnalysisReport, CautionLevel, OpportunityInput, SignalFinding } from '../types';
+import {
+  AnalysisReport,
+  AuthenticityAssessment,
+  CautionLevel,
+  MlAssessment,
+  OpportunityInput,
+  SignalFinding,
+} from '../types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 function formatTimestamp(ts: unknown): { label: string; ms: number } {
@@ -102,6 +109,15 @@ function docToReport(id: string, data: Record<string, unknown>): AnalysisReport 
       ? (data.verificationChecklist as string[])
       : [],
     disclaimer: String(data.disclaimer ?? ''),
+    ...(data.mlAssessment && typeof data.mlAssessment === 'object'
+      ? { mlAssessment: data.mlAssessment as MlAssessment }
+      : {}),
+    ...(data.authenticityAssessment && typeof data.authenticityAssessment === 'object'
+      ? {
+          authenticityAssessment:
+            data.authenticityAssessment as AuthenticityAssessment,
+        }
+      : {}),
   };
 }
 
@@ -119,6 +135,68 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
     observation: clampString(f.observation, 1000),
     recommendedAction: clampString(f.recommendedAction, 1000),
   }));
+
+  const safeStringList = (items: string[] | undefined, maxLen = 320): string[] =>
+    Array.isArray(items)
+      ? items
+          .slice(0, 6)
+          .map((s) => clampString(String(s ?? ''), maxLen))
+          .filter(Boolean)
+      : [];
+
+  const safeMl: MlAssessment | undefined = report.mlAssessment
+    ? {
+        status: report.mlAssessment.status,
+        fraudProbability:
+          report.mlAssessment.fraudProbability === null
+            ? null
+            : Math.max(
+                0,
+                Math.min(100, Math.round(report.mlAssessment.fraudProbability))
+              ),
+        ruleBasedScore: Math.max(
+          0,
+          Math.min(100, Math.round(report.mlAssessment.ruleBasedScore))
+        ),
+        combinedScore: Math.max(
+          0,
+          Math.min(100, Math.round(report.mlAssessment.combinedScore))
+        ),
+        predictionLabel: clampString(report.mlAssessment.predictionLabel, 40),
+        modelVersion: clampString(report.mlAssessment.modelVersion, 64),
+        datasetName: clampString(report.mlAssessment.datasetName, 100),
+        topSignals: safeStringList(report.mlAssessment.topSignals, 320),
+        note: clampString(report.mlAssessment.note, 500),
+      }
+    : undefined;
+
+  const safeAuthenticity: AuthenticityAssessment | undefined =
+    report.authenticityAssessment
+      ? {
+          likelihoodLevel: report.authenticityAssessment.likelihoodLevel,
+          confidence: report.authenticityAssessment.confidence,
+          wordCount: Math.max(
+            0,
+            Math.min(50000, Math.round(report.authenticityAssessment.wordCount))
+          ),
+          summary: clampString(report.authenticityAssessment.summary, 1000),
+          aiIndicators: safeStringList(report.authenticityAssessment.aiIndicators),
+          humanIndicators: safeStringList(
+            report.authenticityAssessment.humanIndicators
+          ),
+          metadataObservations: safeStringList(
+            report.authenticityAssessment.metadataObservations
+          ),
+          consistencyFindings: safeStringList(
+            report.authenticityAssessment.consistencyFindings
+          ),
+          supportingEvidence: safeStringList(
+            report.authenticityAssessment.supportingEvidence
+          ),
+          disclaimer: clampString(report.authenticityAssessment.disclaimer, 500),
+          source: report.authenticityAssessment.source,
+        }
+      : undefined;
 
   // Strict payload sanitation matching firebase-blueprint.json verbatim
   const payload = {
@@ -145,6 +223,8 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
       .map((s) => clampString(s, 400)),
     disclaimer: clampString(report.disclaimer, 1000),
     createdAt: serverTimestamp(),
+    ...(safeMl ? { mlAssessment: safeMl } : {}),
+    ...(safeAuthenticity ? { authenticityAssessment: safeAuthenticity } : {}),
   };
 
   try {

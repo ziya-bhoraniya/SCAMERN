@@ -6,4 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
-data/
+ml_service/data/*.csv
+archive.zip

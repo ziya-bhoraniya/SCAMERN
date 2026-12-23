@@ -1,3 +1,5 @@
+import type { DocumentMetadata } from '../types';
+
 export const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_PDF_PAGES = 20;
 export const MAX_EXTRACTED_CHARS = 30000;
@@ -28,6 +30,7 @@ export interface PdfExtractionResult {
   pageCount: number;
   extractedText: string;
   truncated: boolean;
+  metadata?: DocumentMetadata;
 }
 
 export function formatFileSize(bytes: number): string {
@@ -161,12 +164,37 @@ export async function extractTextFromPdf(file: File): Promise<PdfExtractionResul
       );
     }
 
+    let metadata: DocumentMetadata | undefined;
+    try {
+      const metaResult = await pdfDocument.getMetadata();
+      const info = (metaResult?.info ?? {}) as Record<string, unknown>;
+      const safeStr = (val: unknown, max = 140): string | undefined => {
+        if (typeof val !== 'string') return undefined;
+        const trimmed = val.trim();
+        return trimmed ? trimmed.slice(0, max) : undefined;
+      };
+      metadata = {
+        title: safeStr(info.Title),
+        author: safeStr(info.Author),
+        subject: safeStr(info.Subject),
+        creator: safeStr(info.Creator),
+        producer: safeStr(info.Producer),
+        creationDate: safeStr(info.CreationDate, 60),
+        modDate: safeStr(info.ModDate, 60),
+        pdfVersion: safeStr(info.PDFFormatVersion, 20),
+        pageCount: totalPages,
+      };
+    } catch {
+      metadata = { pageCount: totalPages };
+    }
+
     return {
       fileName: file.name,
       fileSize: file.size,
       pageCount: totalPages,
       extractedText,
       truncated,
+      metadata,
     };
   } catch (error) {
     if (error instanceof PdfExtractionError) {

@@ -5,14 +5,25 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Cpu,
   Download,
   Eye,
+  FileSearch,
   FileText,
   RotateCcw,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { AnalysisReport, CautionLevel } from '../types';
+import {
+  AnalysisReport,
+  AuthenticityLikelihood,
+  CautionLevel,
+} from '../types';
 import { getLevelLabel } from '../lib/analyzer';
+import {
+  getAuthenticityLabel,
+  getConfidenceLabel,
+} from '../lib/authenticityAnalyzer';
 import { parseStoredOfferDetails } from '../lib/offerDetailsExtractor';
 import { downloadReportPdf } from '../lib/pdfReportExporter';
 
@@ -50,6 +61,25 @@ function getTierStyles(level: CautionLevel) {
   };
 }
 
+function getAuthenticityStyles(level: AuthenticityLikelihood) {
+  if (level === 'elevated') {
+    return {
+      text: 'text-[#9B1C1C]',
+      surface: 'bg-[#FEF2F2] border-[#F5C7C7]',
+    };
+  }
+  if (level === 'mixed' || level === 'inconclusive') {
+    return {
+      text: 'text-[#9A5B0A]',
+      surface: 'bg-[#FFF8EB] border-[#F0D9AD]',
+    };
+  }
+  return {
+    text: 'text-[#0F766E]',
+    surface: 'bg-[#ECFDF8] border-[#B8E6DA]',
+  };
+}
+
 export function ReportView({
   report,
   backLabel = 'Back',
@@ -67,9 +97,12 @@ export function ReportView({
   const tier = getTierStyles(report.overallLevel);
   const TierIcon = tier.icon;
   const riskLabel = getLevelLabel(report.overallLevel);
-  const formFindings = report.findings.filter((f) => !f.id.startsWith('pdf-'));
-  const documentFindings = report.findings.filter((f) => f.id.startsWith('pdf-'));
+  const isDocFinding = (id: string) => id.startsWith('pdf-') || id.startsWith('doc-');
+  const formFindings = report.findings.filter((f) => !isDocFinding(f.id));
+  const documentFindings = report.findings.filter((f) => isDocFinding(f.id));
   const extractedRows = parseStoredOfferDetails(report.input.offerSummary);
+  const ml = report.mlAssessment;
+  const authResult = report.authenticityAssessment;
 
   const toggleItem = (idx: number) => {
     setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -101,6 +134,23 @@ export function ReportView({
             ...documentFindings.map(
               (f) => `- [${getLevelLabel(f.level)}] ${f.title}`
             ),
+          ]
+        : []),
+      ...(ml
+        ? [
+            '',
+            `ML Prediction: ${
+              ml.status === 'available' && ml.fraudProbability !== null
+                ? `${ml.fraudProbability}% fraud probability (${ml.predictionLabel})`
+                : `${ml.predictionLabel} — rule-based fallback active`
+            }`,
+          ]
+        : []),
+      ...(authResult
+        ? [
+            '',
+            `Document Authenticity: ${getAuthenticityLabel(authResult.likelihoodLevel)} (${getConfidenceLabel(authResult.confidence)})`,
+            authResult.summary,
           ]
         : []),
       '',
@@ -252,63 +302,169 @@ export function ReportView({
           </p>
         </div>
 
-        {/* Estimated Risk Percentage */}
-        <div className={`p-6 sm:p-8 rounded-2xl border ${tier.surface}`}>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+        {/* SECTION A: Fraud Risk Assessment */}
+        <section aria-labelledby="section-fraud-risk" className="space-y-6">
+          <div className="flex items-center gap-2.5 border-b border-[#D6E3F8] pb-3">
+            <span className="w-8 h-8 rounded-lg bg-[#EAF2FF] border border-[#D6E3F8] flex items-center justify-center text-[#254778]">
+              <ShieldCheck className="w-4.5 h-4.5" />
+            </span>
             <div>
-              <p className="text-xs font-semibold text-[#4A5D7A] mb-1">
-                Estimated Risk Indicator
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4169A8]">
+                Section A
               </p>
-              <div className="flex items-baseline gap-3">
-                <span
-                  className={`font-display text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums ${tier.text}`}
-                >
-                  {report.riskPercentage}%
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 text-base font-bold ${tier.text}`}
-                >
-                  <TierIcon className="w-5 h-5" />
-                  {riskLabel}
-                </span>
+              <h3
+                id="section-fraud-risk"
+                className="font-display text-lg sm:text-xl font-bold text-[#172B4D]"
+              >
+                Fraud Risk Assessment
+              </h3>
+            </div>
+          </div>
+
+          <div className={`p-6 sm:p-8 rounded-2xl border ${tier.surface}`}>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+              <div>
+                <p className="text-xs font-semibold text-[#4A5D7A] mb-1">
+                  {ml?.status === 'available'
+                    ? 'Combined Risk Indicator (Rule-Based + ML)'
+                    : 'Estimated Risk Indicator (Rule-Based)'}
+                </p>
+                <div className="flex items-baseline gap-3">
+                  <span
+                    className={`font-display text-5xl sm:text-6xl font-extrabold tracking-tight tabular-nums ${tier.text}`}
+                  >
+                    {report.riskPercentage}%
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-base font-bold ${tier.text}`}
+                  >
+                    <TierIcon className="w-5 h-5" />
+                    {riskLabel}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-xs text-[#4A5D7A] sm:text-right">
+                <div>0–30% Lower Risk</div>
+                <div>31–60% Needs Caution</div>
+                <div>61–100% High Risk</div>
               </div>
             </div>
 
-            <div className="text-xs text-[#4A5D7A] sm:text-right">
-              <div>0–30% Lower Risk</div>
-              <div>31–60% Needs Caution</div>
-              <div>61–100% High Risk</div>
-            </div>
-          </div>
-
-          <div
-            role="progressbar"
-            aria-valuenow={report.riskPercentage}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={`Estimated risk indicator ${report.riskPercentage}%`}
-            className="w-full h-3 bg-[#FFFFFF] rounded-full overflow-hidden border border-[#D6E3F8]"
-          >
             <div
-              className={`h-full rounded-full transition-all duration-500 ${tier.bar}`}
-              style={{ width: `${report.riskPercentage}%` }}
-            />
+              role="progressbar"
+              aria-valuenow={report.riskPercentage}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Estimated risk indicator ${report.riskPercentage}%`}
+              className="w-full h-3 bg-[#FFFFFF] rounded-full overflow-hidden border border-[#D6E3F8]"
+            >
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${tier.bar}`}
+                style={{ width: `${report.riskPercentage}%` }}
+              />
+            </div>
+
+            <div className="flex justify-between text-[11px] font-mono text-[#5A6B86] mt-1.5 tabular-nums">
+              <span>0%</span>
+              <span>30%</span>
+              <span>60%</span>
+              <span>100%</span>
+            </div>
+
+            <p className="mt-5 text-sm leading-relaxed text-[#172B4D]">
+              {report.overallSummary}
+            </p>
           </div>
 
-          <div className="flex justify-between text-[11px] font-mono text-[#5A6B86] mt-1.5 tabular-nums">
-            <span>0%</span>
-            <span>30%</span>
-            <span>60%</span>
-            <span>100%</span>
-          </div>
+          {/* Machine Learning Prediction Card */}
+          <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Cpu className="w-5 h-5 text-[#4169A8] shrink-0" />
+                <div>
+                  <h4 className="font-display text-base font-bold text-[#172B4D]">
+                    Machine Learning Prediction
+                  </h4>
+                  <p className="text-xs text-[#5A6B86]">
+                    {ml?.status === 'available'
+                      ? `Model: ${ml.modelVersion} · Dataset: ${ml.datasetName}`
+                      : 'Python FastAPI + scikit-learn fraud classifier'}
+                  </p>
+                </div>
+              </div>
 
-          <p className="mt-5 text-sm leading-relaxed text-[#172B4D]">
-            {report.overallSummary}
-          </p>
-          <p className="mt-3 text-xs leading-relaxed text-[#5A6B86]">
-            {report.disclaimer}
-          </p>
-        </div>
+              <span
+                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                  ml?.status === 'available'
+                    ? 'bg-[#EAF2FF] border-[#D6E3F8] text-[#254778]'
+                    : 'bg-[#FFF8EB] border-[#F0D9AD] text-[#9A5B0A]'
+                }`}
+              >
+                {ml?.status === 'available'
+                  ? 'ML Connected'
+                  : ml?.status === 'untrained'
+                  ? 'Model Untrained'
+                  : 'ML Offline — Rule-Based Active'}
+              </span>
+            </div>
+
+            {ml?.status === 'available' && ml.fraudProbability !== null ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-xl border border-[#D6E3F8] bg-[#F5F8FF] p-3.5">
+                  <p className="text-[11px] font-semibold text-[#5A6B86] mb-1">
+                    ML Fraud Probability
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-[#172B4D] tabular-nums">
+                    {ml.fraudProbability}%
+                  </p>
+                  <p className="text-xs text-[#4A5D7A]">{ml.predictionLabel}</p>
+                </div>
+                <div className="rounded-xl border border-[#D6E3F8] bg-[#F5F8FF] p-3.5">
+                  <p className="text-[11px] font-semibold text-[#5A6B86] mb-1">
+                    Rule-Based Score
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-[#172B4D] tabular-nums">
+                    {ml.ruleBasedScore}%
+                  </p>
+                  <p className="text-xs text-[#4A5D7A]">Deterministic checks</p>
+                </div>
+                <div className="rounded-xl border border-[#D6E3F8] bg-[#EAF2FF] p-3.5">
+                  <p className="text-[11px] font-semibold text-[#254778] mb-1">
+                    Combined Score
+                  </p>
+                  <p className="font-display text-2xl font-extrabold text-[#254778] tabular-nums">
+                    {ml.combinedScore}%
+                  </p>
+                  <p className="text-xs text-[#254778]">{riskLabel}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-[#F0D9AD] bg-[#FFF8EB] px-4 py-3 text-xs sm:text-sm text-[#9A5B0A] leading-relaxed">
+                {ml?.note ??
+                  'This saved report was generated using deterministic rule-based checks only (no ML service prediction was attached).'}
+              </div>
+            )}
+
+            {ml?.status === 'available' && (
+              <>
+                <p className="text-xs text-[#4A5D7A] leading-relaxed">{ml.note}</p>
+                {ml.topSignals.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold text-[#172B4D] mb-2">
+                      Top ML Contributing Features
+                    </p>
+                    <ul className="space-y-1.5 text-xs text-[#4A5D7A] list-disc pl-5">
+                      {ml.topSignals.map((sig, idx) => (
+                        <li key={idx}>{sig}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </section>
 
         {/* Extracted Offer Details (Direct Upload Reports) */}
         {extractedRows && (
@@ -438,43 +594,195 @@ export function ReportView({
           </div>
         </div>
 
-        {/* Recommended Verification Steps */}
-        <div>
-          <div className="flex items-baseline justify-between gap-4 mb-4">
-            <h3 className="font-display text-lg font-bold text-[#172B4D]">
-              Recommended Verification Steps
-            </h3>
-            <span className="text-xs font-mono text-[#5A6B86] tabular-nums">
-              {completedCount}/{report.verificationChecklist.length} done
-            </span>
-          </div>
-          <ul className="space-y-3">
-            {report.verificationChecklist.map((step, idx) => {
-              const checked = Boolean(checkedItems[idx]);
+        {/* SECTION B: Document Authenticity Assessment */}
+        {authResult && (
+          <section aria-labelledby="section-doc-authenticity" className="space-y-5">
+            <div className="flex items-center gap-2.5 border-b border-[#D6E3F8] pb-3">
+              <span className="w-8 h-8 rounded-lg bg-[#EAF2FF] border border-[#D6E3F8] flex items-center justify-center text-[#254778]">
+                <FileSearch className="w-4.5 h-4.5" />
+              </span>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4169A8]">
+                  Section B
+                </p>
+                <h3
+                  id="section-doc-authenticity"
+                  className="font-display text-lg sm:text-xl font-bold text-[#172B4D]"
+                >
+                  Document Authenticity Assessment
+                </h3>
+              </div>
+            </div>
+
+            {(() => {
+              const authStyle = getAuthenticityStyles(authResult.likelihoodLevel);
               return (
-                <li key={idx}>
-                  <label className="flex items-start gap-3 cursor-pointer group">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleItem(idx)}
-                      className="mt-0.5 w-4 h-4 rounded border-[#B7CAE8] text-[#4169A8] accent-[#4169A8] cursor-pointer"
-                    />
-                    <span
-                      className={`text-sm leading-relaxed transition-colors ${
-                        checked
-                          ? 'text-[#7A8BA6] line-through'
-                          : 'text-[#172B4D] group-hover:text-[#254778]'
-                      }`}
-                    >
-                      {step}
-                    </span>
-                  </label>
-                </li>
+                <div className={`rounded-2xl border p-5 sm:p-6 space-y-3 ${authStyle.surface}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-semibold text-[#5A6B86] mb-0.5">
+                        AI-Generated Content Likelihood
+                      </p>
+                      <p className={`font-display text-xl font-extrabold ${authStyle.text}`}>
+                        {getAuthenticityLabel(authResult.likelihoodLevel)}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs font-semibold text-[#172B4D]">
+                        {getConfidenceLabel(authResult.confidence)}
+                      </p>
+                      <p className="text-[11px] text-[#5A6B86] font-mono tabular-nums">
+                        {authResult.wordCount} words ·{' '}
+                        {authResult.source === 'python_fastapi'
+                          ? 'FastAPI analysis'
+                          : 'Local analysis'}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="text-sm leading-relaxed text-[#172B4D]">
+                    {authResult.summary}
+                  </p>
+                  <p className="text-xs leading-relaxed text-[#5A6B86]">
+                    {authResult.disclaimer}
+                  </p>
+                </div>
               );
-            })}
-          </ul>
-        </div>
+            })()}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+                <h4 className="font-display text-sm font-bold text-[#172B4D]">
+                  AI-Like Writing Indicators
+                </h4>
+                <ul className="space-y-1.5 text-xs text-[#4A5D7A] leading-relaxed list-disc pl-4">
+                  {authResult.aiIndicators.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+                <h4 className="font-display text-sm font-bold text-[#172B4D]">
+                  Human-Written Indicators
+                </h4>
+                <ul className="space-y-1.5 text-xs text-[#4A5D7A] leading-relaxed list-disc pl-4">
+                  {authResult.humanIndicators.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+                <h4 className="font-display text-sm font-bold text-[#172B4D]">
+                  Document Consistency Findings
+                </h4>
+                <ul className="space-y-1.5 text-xs text-[#4A5D7A] leading-relaxed list-disc pl-4">
+                  {authResult.consistencyFindings.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+                <h4 className="font-display text-sm font-bold text-[#172B4D]">
+                  PDF Metadata Observations
+                </h4>
+                <ul className="space-y-1.5 text-xs text-[#4A5D7A] leading-relaxed list-disc pl-4">
+                  {authResult.metadataObservations.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {authResult.supportingEvidence.length > 0 && (
+              <div className="rounded-xl border border-[#D6E3F8] bg-[#EAF2FF]/60 p-4 space-y-2">
+                <h4 className="font-display text-sm font-bold text-[#254778]">
+                  Supporting Evidence
+                </h4>
+                <ul className="space-y-1 text-xs text-[#172B4D] leading-relaxed list-disc pl-4">
+                  {authResult.supportingEvidence.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* SECTION C: Final Assessment */}
+        <section aria-labelledby="section-final-assessment" className="space-y-5">
+          <div className="flex items-center gap-2.5 border-b border-[#D6E3F8] pb-3">
+            <span className="w-8 h-8 rounded-lg bg-[#EAF2FF] border border-[#D6E3F8] flex items-center justify-center text-[#254778]">
+              <CheckCircle2 className="w-4.5 h-4.5" />
+            </span>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4169A8]">
+                Section C
+              </p>
+              <h3
+                id="section-final-assessment"
+                className="font-display text-lg sm:text-xl font-bold text-[#172B4D]"
+              >
+                Final Assessment & Verification Steps
+              </h3>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] p-5 sm:p-6 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[#172B4D]">
+                Combined Findings Summary
+              </p>
+              <span className={`text-xs font-bold ${tier.text}`}>
+                {report.riskPercentage}% · {riskLabel}
+              </span>
+            </div>
+            <p className="text-sm leading-relaxed text-[#4A5D7A]">
+              {report.overallSummary}
+            </p>
+            <p className="text-xs leading-relaxed text-[#5A6B86]">
+              {report.disclaimer}
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between gap-4 mb-4">
+              <h4 className="font-display text-base font-bold text-[#172B4D]">
+                Recommended Verification Steps
+              </h4>
+              <span className="text-xs font-mono text-[#5A6B86] tabular-nums">
+                {completedCount}/{report.verificationChecklist.length} done
+              </span>
+            </div>
+            <ul className="space-y-3">
+              {report.verificationChecklist.map((step, idx) => {
+                const checked = Boolean(checkedItems[idx]);
+                return (
+                  <li key={idx}>
+                    <label className="flex items-start gap-3 cursor-pointer group">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleItem(idx)}
+                        className="mt-0.5 w-4 h-4 rounded border-[#B7CAE8] text-[#4169A8] accent-[#4169A8] cursor-pointer"
+                      />
+                      <span
+                        className={`text-sm leading-relaxed transition-colors ${
+                          checked
+                            ? 'text-[#7A8BA6] line-through'
+                            : 'text-[#172B4D] group-hover:text-[#254778]'
+                        }`}
+                      >
+                        {step}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </section>
       </div>
     </div>
   );

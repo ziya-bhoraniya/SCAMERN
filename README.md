@@ -2,13 +2,13 @@
 
 > Evaluate internship offers, job offers, and PDF/DOCX offer letters locally in the browser with transparent risk scoring, automatic PII redaction, private per-user Firestore history, and branded PDF report exports.
 
-`React 19` · `TypeScript` · `Vite 8` · `Tailwind CSS v4` · `Firebase Auth & Firestore` · `PDF.js` · `Mammoth` · `jsPDF`
+`React 19` · `TypeScript` · `Vite 8` · `Tailwind CSS v4` · `Firebase Auth & Firestore` · `Python / FastAPI / scikit-learn` · `PDF.js` · `Mammoth` · `jsPDF`
 
-SCAMERN is a client-side web application built for students, graduates, and job seekers who want a structured way to review internship and job offers for common warning signs before responding, sharing personal documents, or sending money.
+SCAMERN is a hybrid job and internship fraud detection and document authenticity platform built for students, graduates, and job seekers to review offers for common warning signs before responding, sharing personal documents, or sending money.
 
-Users can either **upload a PDF or DOCX offer letter directly** (with zero manual form entry required) or **enter offer details manually** with an optional supporting document. Files are parsed locally in the browser, scored into a transparent risk indicator (`0–100%`), saved automatically to each user's private Firebase Firestore history, exported as branded PDF reports, and deleted individually on demand.
+Users can either **upload a PDF or DOCX offer letter directly** (with zero manual form entry required) or **enter offer details manually** with an optional supporting document. Files are parsed locally in the browser (extracting text and non-sensitive PDF metadata), evaluated with deterministic rule-based checks, cautious AI-writing/document-authenticity analysis, and—when the standalone Python FastAPI ML service is trained and connected—calibrated **scikit-learn** fraud probabilities. Results save automatically to each user's private Firebase Firestore history and export as three-section branded PDF reports.
 
-> **Transparency Note on Analysis Engine:** Although SCAMERN is framed as an AI-assisted fraud detection platform, the **current implementation runs deterministic, rule-based heuristic and pattern analysis entirely inside the browser** (`src/lib/analyzer.ts`, `src/lib/pdfAnalyzer.ts`, and `src/lib/offerDetailsExtractor.ts`). No external LLM API (such as Gemini) or custom backend server is called at runtime.
+> **Transparency Note on ML Training Status:** The complete Python/FastAPI/scikit-learn microservice (`ml_service/`) is included with zero dummy weights or fabricated metrics. To activate live ML predictions, install `ml_service/requirements.txt`, run `ml_service/train_model.py` on the real **EMSCAD** CSV dataset, deploy the service, and set `VITE_ML_API_URL`. Whenever the ML service is unset, offline, or untrained, SCAMERN continues working cleanly using its deterministic rule-based engine and local authenticity analyzer.
 
 ---
 
@@ -81,10 +81,18 @@ Verifying every message manually is slow and error-prone. SCAMERN gives candidat
   - Terms and conditions
 - Missing fields in the uploaded document are explicitly surfaced as findings in the generated report rather than forcing manual entry.
 
-### AI-Based Fraud Detection (Client-Side Heuristic Engine)
-- Evaluates offers deterministically in the browser using curated pattern rules and weighted risk scoring—no external AI API calls are made in the current version.
-- Cross-checks form fields (when provided) alongside extracted offer-letter text to produce consolidated findings and a tailored verification checklist.
-- Returns clear, plain-language observations and recommended next steps for every flagged item.
+### Machine Learning Fraud Detection & Hybrid Scoring (`ml_service/`)
+- Standalone Python microservice built with **Pandas**, **NumPy**, **Scikit-learn**, **Joblib**, and **FastAPI**.
+- Training script (`ml_service/train_model.py`) trains a calibrated TF-IDF + Logistic Regression pipeline with structured features on the documented **EMSCAD (Employment Scam Aegean Dataset)** (~17,880 postings), refusing to fabricate metrics if the dataset CSV is absent.
+- Evaluates held-out test splits using real **accuracy, precision, recall, F1-score, ROC-AUC, and confusion matrix**, served from `GET /metrics`.
+- Hybrid scoring blends deterministic rule-based checks (`55%`) with calibrated ML fraud probability (`45%`) and enforces a high-risk floor (`>= 70%`) when explicit upfront payment requests are selected.
+- Gracefully reports `ML Offline — Rule-Based Active` or `Model Untrained` when the service is unreachable or untrained—never substituting dummy ML scores.
+
+### Document Authenticity & AI-Generated Content Analysis
+- Evaluates uploaded **PDF and DOCX** offer letters both locally (`src/lib/authenticityAnalyzer.ts`) and via FastAPI (`ml_service/authenticity.py`).
+- Inspects AI-like generic phrasing, sentence-length variance (burstiness), repetitive sentence starters, lexical diversity, unfilled template placeholders, formatting anomalies, company/recruiter consistency, and available **PDF metadata** (`creator`, `producer`, `title`, `subject`, `creationDate`, `modDate`, `pdfVersion`).
+- Uses cautious likelihood tiers (**Lower AI Likelihood**, **Mixed / Moderate Signals**, **Elevated AI-Like Patterns**, or **Inconclusive**) with confidence bands (`low`, `moderate`, `high`, `insufficient_data`). Documents under 120 readable words default to **Inconclusive**.
+- Never claims conclusive proof of AI authorship from writing style or metadata alone.
 
 ### Risk Score and Risk Classification
 Every analysis produces a **0–100% estimated risk indicator** mapped to three gapless bands enforced identically in both the application and Firestore security rules:
@@ -117,10 +125,13 @@ Findings are grouped across four structured categories:
 - Open any saved record to inspect its full risk score, findings, verification checklist, and disclaimer.
 
 ### Report Management
-- **View Full Report**: Displays the structured summary card, risk score indicator and tier badge, extracted offer details (for direct uploads), separate form-based and offer-letter findings, and an **interactive Verification Checklist** with live completion progress.
-- **Copy Summary**: Copies a concise, plain-text risk summary (including report ID, opportunity metadata, risk indicator, extracted details, signals, and disclaimer) to the clipboard.
-- **Download PDF**: Dynamically lazy-loads `jspdf` (`src/lib/pdfReportExporter.ts`) to generate clean, branded A4 vector PDFs on desktop and mobile. Supports single- or multi-page output saved as `SCAMERN-<company>-<id>.pdf`. Includes SCAMERN branding, company name, job role, risk score, risk level, suspicious indicators, verification findings, final assessment, and analysis date while normalizing Unicode symbols, stripping email local-parts, and excluding Firebase credentials or user IDs. Available both on every completed report and via a quick download button on every saved History item.
-- **Individual Report Deletion**: Every report (in History and inside Report View) includes a delete action with an inline confirmation dialog (`Confirm Delete` / `Cancel`). Confirmed deletions permanently remove only that single report from Firestore and update the UI immediately with a confirmation notice. There is intentionally **no "Delete All" button**.
+- **Three-Section Risk Report**:
+  - **Section A — Fraud Risk Assessment**: Risk indicator (`0–100%`), classification tier, rule-based findings (`pdf-*` and `doc-*` document findings grouped together), and the **Machine Learning Prediction** card.
+  - **Section B — Document Authenticity Assessment**: AI-generated content likelihood (allowing **Inconclusive**), confidence level, AI-like vs. human-written indicators, consistency findings, PDF metadata observations, and supporting evidence (shown on uploaded-document reports).
+  - **Section C — Final Assessment & Verification Steps**: Consolidated summary, disclaimer, and **interactive Verification Checklist** with completion counter.
+- **Copy Summary**: Copies a concise, plain-text risk summary (including ML prediction and authenticity likelihood when present) to the clipboard.
+- **Download PDF**: Dynamically lazy-loads `jspdf` (`src/lib/pdfReportExporter.ts`) to generate clean, multi-page branded A4 vector PDFs on desktop and mobile (`SCAMERN-<company>-<id>.pdf`), now including **Section A (ML Prediction)**, **Section B (Document Authenticity)**, and **Section C (Final Assessment)** while stripping email local-parts and excluding Firebase credentials or user IDs.
+- **Individual Report Deletion**: Every report (in History and inside Report View) includes a delete action with an inline confirmation dialog (`Confirm Delete` / `Cancel`). Confirmed deletions permanently remove only that single report from Firestore and update the UI immediately. There is intentionally **no "Delete All" button**.
 
 ### Logout Functionality
 - Clearly visible **Logout** button in both the desktop top navigation bar (beside Profile) and the mobile navigation menu.
@@ -260,11 +271,13 @@ All saved reports live under a strict per-user subcollection:
 ```
 
 ### Stored Document Fields (`firebase-blueprint.json` & `firestore.rules`)
-Each document strictly requires (and allows *only*) these 21 fields:
+Each document strictly requires the original 21 fields and optionally allows **2 strictly validated extension maps** (keeping all historical reports backward-compatible):
 
 - **Identifiers & Timestamp**: `id` (`SC-<base36>-<hex>`), `ownerId` (Firebase UID), `createdAt` (server timestamp via `serverTimestamp()`, validated against `request.time`).
 - **Opportunity Metadata**: `kind` (`'internship' | 'job'`), `companyName`, `roleTitle`, `compensation`, `workMode`, `recruiterDomain` (domain-only, no `@` or spaces), `contactChannel`, `interviewProcess`, `paymentMentioned`, `offerUrgency`, `sourcePlatform`, `offerSummary` (max 4,000 chars; stores redacted structured summary on direct uploads).
-- **Assessment Payload**: `riskPercentage` (`0–100`), `overallLevel` (`'low_concern' | 'needs_review' | 'high_caution'`), `overallSummary` (max 2,000 chars), `findings` (1–10 structured objects with `id`, `category`, `title`, `level`, `observation`, `recommendedAction`), `verificationChecklist` (1–10 strings), `disclaimer`.
+- **Assessment Payload**: `riskPercentage` (`0–100`), `overallLevel` (`'low_concern' | 'needs_review' | 'high_caution'`), `overallSummary` (max 2,000 chars), `findings` (1–10 structured objects), `verificationChecklist` (1–10 strings), `disclaimer`.
+- **Optional `mlAssessment`**: `status` (`'available' | 'unavailable' | 'untrained'`), `fraudProbability` (`0–100 | null`), `ruleBasedScore`, `combinedScore`, `predictionLabel`, `modelVersion`, `datasetName`, `topSignals` (max 6), `note`.
+- **Optional `authenticityAssessment`**: `likelihoodLevel` (`'lower' | 'mixed' | 'elevated' | 'inconclusive'`), `confidence` (`'low' | 'moderate' | 'high' | 'insufficient_data'`), `wordCount`, `summary`, `aiIndicators`, `humanIndicators`, `metadataObservations`, `consistencyFindings`, `supportingEvidence` (each max 6), `disclaimer`, `source` (`'python_fastapi' | 'local_fallback'`).
 
 ### Security Rules Enforcement (`firestore.rules`)
 - **Global Default Deny**: `match /{document=**} { allow read, write: if false; }`.
@@ -341,16 +354,22 @@ GEMINI_API_KEY="MY_GEMINI_API_KEY"
 
 # APP_URL: Hosting URL placeholder for self-referential links.
 APP_URL="MY_APP_URL"
+
+# VITE_ML_API_URL: Optional public HTTPS URL of the Python FastAPI ML microservice.
+# Leave blank to run SCAMERN in rule-based + local authenticity fallback mode.
+VITE_ML_API_URL=""
 ```
 
 | Configuration Item | Source File | Currently Used? | Purpose |
 | :--- | :--- | :--- | :--- |
+| `VITE_ML_API_URL` | `.env.example` | Optional | Connects React frontend to deployed Python FastAPI ML service |
 | `GEMINI_API_KEY` | `.env.example` | No | Template placeholder; no LLM API calls are made today |
 | `APP_URL` | `.env.example` | No (hosting metadata) | Template placeholder for deployed app URL |
 | Firebase Web Config | `firebase-applet-config.json` | Yes | Initializes Firebase Auth & named Firestore database (`src/lib/firebase.ts`) |
 
 ### Important Configuration Notes
-- **No LLM API Key Required Today**: Because the active risk analyzer runs locally in the browser using heuristic rules, **no Gemini API key is needed** to run SCAMERN's current features.
+- **Python ML Microservice Setup**: See `ml_service/README.md` for local virtual environment setup, EMSCAD dataset training (`train_model.py`), running `uvicorn app:app --port 8000`, and Docker deployment (`ALLOWED_ORIGINS`, `MODEL_DIR`, `PORT`).
+- **No LLM API Key Required Today**: Neither the rule-based engine nor the scikit-learn ML / authenticity modules require an external LLM API key.
 - **Firebase Web Config**: SCAMERN initializes Firebase from `firebase-applet-config.json` (`src/lib/firebase.ts`), passing the configured `firestoreDatabaseId` explicitly. Firebase web client config identifies your project to the browser and relies on **Firebase Authentication** and **Firestore Security Rules** (never obscurity) to protect user data.
 - **Never commit secrets**: Do not place service account JSON files, private keys, database passwords, OAuth client secrets, or personal credentials in the repository or `README.md`.
 

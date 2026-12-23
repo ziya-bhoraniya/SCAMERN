@@ -6,6 +6,7 @@ import { analyzeDirectOfferLetter, analyzeOpportunity } from '../lib/analyzer';
 import { deleteUserAnalysis, saveUserAnalysis } from '../lib/analysesService';
 import { auth, FirestoreOperationError } from '../lib/firebase';
 import { DocumentExtractionResult } from '../lib/documentExtractor';
+import { enrichReportWithIntelligence } from '../lib/mlApiClient';
 import { OfferLetterUpload } from './OfferLetterUpload';
 import { ReportView } from './ReportView';
 
@@ -124,12 +125,18 @@ export function CheckerWorkspace({
     setIsAnalyzing(true);
 
     try {
-      const report = analyzeDirectOfferLetter(
+      const baseReport = analyzeDirectOfferLetter(
         uploadedDoc.extractedText,
         kind,
         user.uid,
         uploadedDoc.fileType
       );
+      const report = await enrichReportWithIntelligence({
+        baseReport,
+        documentText: uploadedDoc.extractedText,
+        fileType: uploadedDoc.fileType,
+        metadata: uploadedDoc.metadata,
+      });
       const savedReport = await saveUserAnalysis(report);
       if (auth.currentUser?.uid !== user.uid) return;
       onReportSaved(savedReport);
@@ -153,11 +160,17 @@ export function CheckerWorkspace({
     setIsAnalyzing(true);
 
     try {
-      const report = analyzeOpportunity(
+      const baseReport = analyzeOpportunity(
         { ...formData, kind },
         user.uid,
         uploadedDoc?.extractedText
       );
+      const report = await enrichReportWithIntelligence({
+        baseReport,
+        documentText: uploadedDoc?.extractedText,
+        fileType: uploadedDoc?.fileType,
+        metadata: uploadedDoc?.metadata,
+      });
       const savedReport = await saveUserAnalysis(report);
       if (auth.currentUser?.uid !== user.uid) return;
       onReportSaved(savedReport);

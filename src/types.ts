@@ -54,6 +54,56 @@ export interface OpportunityInput {
   offerSummary: string;
 }
 
+export interface DocumentMetadata {
+  author?: string;
+  creator?: string;
+  producer?: string;
+  title?: string;
+  subject?: string;
+  creationDate?: string;
+  modDate?: string;
+  pdfVersion?: string;
+  pageCount?: number;
+}
+
+export interface MlAssessment {
+  status: 'available' | 'unavailable' | 'untrained';
+  fraudProbability: number | null;
+  ruleBasedScore: number;
+  combinedScore: number;
+  predictionLabel: string;
+  modelVersion: string;
+  datasetName: string;
+  topSignals: string[];
+  note: string;
+}
+
+export type AuthenticityLikelihood =
+  | 'lower'
+  | 'mixed'
+  | 'elevated'
+  | 'inconclusive';
+
+export type AuthenticityConfidence =
+  | 'low'
+  | 'moderate'
+  | 'high'
+  | 'insufficient_data';
+
+export interface AuthenticityAssessment {
+  likelihoodLevel: AuthenticityLikelihood;
+  confidence: AuthenticityConfidence;
+  wordCount: number;
+  summary: string;
+  aiIndicators: string[];
+  humanIndicators: string[];
+  metadataObservations: string[];
+  consistencyFindings: string[];
+  supportingEvidence: string[];
+  disclaimer: string;
+  source: 'python_fastapi' | 'local_fallback';
+}
+
 export interface AnalysisReport {
   id: string;
   ownerId: string;
@@ -66,4 +116,6 @@ export interface AnalysisReport {
   findings: SignalFinding[];
   verificationChecklist: string[];
   disclaimer: string;
+  mlAssessment?: MlAssessment;
+  authenticityAssessment?: AuthenticityAssessment;
 }

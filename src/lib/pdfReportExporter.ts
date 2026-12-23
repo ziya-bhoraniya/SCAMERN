@@ -1,5 +1,9 @@
 import { AnalysisReport, CautionLevel, SignalFinding } from '../types';
 import { getLevelLabel } from './analyzer';
+import {
+  getAuthenticityLabel,
+  getConfidenceLabel,
+} from './authenticityAnalyzer';
 import { parseStoredOfferDetails } from './offerDetailsExtractor';
 
 type RGB = [number, number, number];
@@ -410,9 +414,10 @@ export async function generateReportPdfDoc(report: AnalysisReport) {
     y += 5;
   }
 
-  // 5. Verification & Suspicious Indicators Split
-  const documentFindings = report.findings.filter((f) => f.id.startsWith('pdf-'));
-  const coreFindings = report.findings.filter((f) => !f.id.startsWith('pdf-'));
+  // 5. Verification & Suspicious Indicators Split (fix doc-* grouping)
+  const isDocFinding = (id: string) => id.startsWith('pdf-') || id.startsWith('doc-');
+  const documentFindings = report.findings.filter((f) => isDocFinding(f.id));
+  const coreFindings = report.findings.filter((f) => !isDocFinding(f.id));
 
   if (documentFindings.length > 0) {
     drawSectionHeading(
@@ -433,9 +438,99 @@ export async function generateReportPdfDoc(report: AnalysisReport) {
     y += 4;
   }
 
-  // 6. Recommended Verification Steps
+  // 5b. ML Fraud Prediction Summary
+  if (report.mlAssessment) {
+    const ml = report.mlAssessment;
+    drawSectionHeading(
+      'Section A: Machine Learning Fraud Prediction',
+      ml.status === 'available'
+        ? `Model: ${ml.modelVersion} | Dataset: ${ml.datasetName}`
+        : 'Python FastAPI + scikit-learn fraud classifier status'
+    );
+
+    const mlText =
+      ml.status === 'available' && ml.fraudProbability !== null
+        ? `ML Fraud Probability: ${ml.fraudProbability}% (${ml.predictionLabel})  |  Rule-Based Score: ${ml.ruleBasedScore}%  |  Combined Score: ${ml.combinedScore}%`
+        : `Status: ${ml.predictionLabel} — ${ml.note}`;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    const mlLines = doc.splitTextToSize(sanitizePdfText(mlText), contentWidth - 10);
+    const signalLines =
+      ml.status === 'available' && ml.topSignals.length > 0
+        ? doc.splitTextToSize(
+            sanitizePdfText(`Top ML signals: ${ml.topSignals.join('; ')}`),
+            contentWidth - 10
+          )
+        : [];
+    const mlCardH = 8 + mlLines.length * 4 + (signalLines.length > 0 ? signalLines.length * 3.8 + 2 : 0);
+    ensureSpace(mlCardH + 4);
+
+    doc.setFillColor(...COLORS.cardBlue);
+    doc.setDrawColor(...COLORS.borderBlue);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(marginX, y, contentWidth, mlCardH, 2, 2, 'FD');
+
+    doc.setTextColor(...COLORS.navyText);
+    doc.text(mlLines, marginX + 5, y + 6);
+    if (signalLines.length > 0) {
+      doc.setFontSize(8);
+      doc.setTextColor(...COLORS.mutedText);
+      doc.text(signalLines, marginX + 5, y + 6 + mlLines.length * 4 + 1.5);
+    }
+    y += mlCardH + 7;
+  }
+
+  // 5c. Document Authenticity Assessment (AI-Generated Content Likelihood)
+  if (report.authenticityAssessment) {
+    const auth = report.authenticityAssessment;
+    drawSectionHeading(
+      'Section B: Document Authenticity Assessment',
+      `${getAuthenticityLabel(auth.likelihoodLevel)} | ${getConfidenceLabel(auth.confidence)} | ${auth.wordCount} words analyzed`
+    );
+
+    const blocks: Array<{ label: string; lines: string[] }> = [
+      { label: 'Assessment Summary', lines: [auth.summary] },
+      { label: 'AI-Like Writing Indicators', lines: auth.aiIndicators },
+      { label: 'Human-Written Indicators', lines: auth.humanIndicators },
+      { label: 'Document Consistency Findings', lines: auth.consistencyFindings },
+      { label: 'PDF Metadata Observations', lines: auth.metadataObservations },
+    ];
+    if (auth.supportingEvidence.length > 0) {
+      blocks.push({ label: 'Supporting Evidence', lines: auth.supportingEvidence });
+    }
+    blocks.push({ label: 'Authorship Disclaimer', lines: [auth.disclaimer] });
+
+    for (const block of blocks) {
+      const joined = block.lines.map((l) => `- ${sanitizePdfText(l)}`).join('\n');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.3);
+      const wrapped = doc.splitTextToSize(joined, contentWidth - 10);
+      const bh = 9 + wrapped.length * 3.7;
+      ensureSpace(bh + 2.5);
+
+      doc.setFillColor(...COLORS.white);
+      doc.setDrawColor(...COLORS.borderBlue);
+      doc.setLineWidth(0.25);
+      doc.roundedRect(marginX, y, contentWidth, bh, 1.8, 1.8, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...COLORS.navyAccent);
+      doc.text(block.label.toUpperCase(), marginX + 4, y + 4.8);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.3);
+      doc.setTextColor(...COLORS.mutedText);
+      doc.text(wrapped, marginX + 4, y + 9);
+      y += bh + 2.5;
+    }
+    y += 4;
+  }
+
+  // 6. Section C: Final Assessment & Recommended Verification Steps
   if (report.verificationChecklist.length > 0) {
-    drawSectionHeading('Recommended Verification Steps');
+    drawSectionHeading('Section C: Final Assessment & Verification Steps');
     report.verificationChecklist.forEach((step, idx) => {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.8);
