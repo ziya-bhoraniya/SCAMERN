@@ -1,4 +1,16 @@
-import { AnalysisReport, CautionLevel, OpportunityInput, SignalFinding } from '../types';
+import {
+  AnalysisReport,
+  CautionLevel,
+  OpportunityInput,
+  OpportunityKind,
+  SignalFinding,
+} from '../types';
+import { analyzeOfferDocument } from './pdfAnalyzer';
+import {
+  extractOfferDetails,
+  formatExtractedOfferSummary,
+} from './offerDetailsExtractor';
+import { SupportedDocumentType } from './documentExtractor';
 
 const FREE_DOMAINS = [
   'gmail.com',
@@ -77,7 +89,8 @@ function generateReportId(): string {
  */
 export function analyzeOpportunity(
   input: OpportunityInput,
-  ownerId: string
+  ownerId: string,
+  documentText?: string
 ): AnalysisReport {
   const findings: SignalFinding[] = [];
   const lowerSummary = `${input.offerSummary} ${input.compensation}`.toLowerCase();
@@ -275,21 +288,38 @@ export function analyzeOpportunity(
     });
   }
 
+  const trimmedDocText = documentText?.trim() ?? '';
+  const hasDocument = trimmedDocText.length > 0;
+  const docAnalysis = hasDocument
+    ? analyzeOfferDocument(trimmedDocText, input)
+    : null;
+
+  if (docAnalysis) {
+    riskScore += docAnalysis.scoreDelta;
+    for (const finding of docAnalysis.findings) {
+      if (findings.length >= 10) break;
+      findings.push(finding);
+    }
+  }
+
   const riskPercentage = Math.max(5, Math.min(96, Math.round(riskScore)));
   const overallLevel = levelFromPercentage(riskPercentage);
 
-  let overallSummary =
-    'Fewer common warning signs appeared in the submitted details. Continue with routine independent verification before signing or sharing personal information.';
+  let overallSummary = hasDocument
+    ? 'Combining your form entries with the uploaded offer letter, fewer common warning signs appeared. Continue with routine independent verification before signing or sharing personal information.'
+    : 'Fewer common warning signs appeared in the submitted details. Continue with routine independent verification before signing or sharing personal information.';
 
   if (overallLevel === 'high_caution') {
-    overallSummary =
-      'Multiple notable warning signs appear in the entered details. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.';
+    overallSummary = hasDocument
+      ? 'Combining your form entries with the uploaded offer letter, multiple notable warning signs appear. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.'
+      : 'Multiple notable warning signs appear in the entered details. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.';
   } else if (overallLevel === 'needs_review') {
-    overallSummary =
-      'Several details warrant closer review before proceeding. Confirm the recruiter domain, organization identity, and written offer terms using the steps below.';
+    overallSummary = hasDocument
+      ? 'Combining your form entries with the uploaded offer letter, several details warrant closer review before proceeding. Confirm the recruiter domain, organization identity, and written offer terms using the steps below.'
+      : 'Several details warrant closer review before proceeding. Confirm the recruiter domain, organization identity, and written offer terms using the steps below.';
   }
 
-  const verificationChecklist =
+  const baseChecklist =
     input.kind === 'internship'
       ? [
           'Confirm the internship appears on the official company website or university portal.',
@@ -303,6 +333,16 @@ export function analyzeOpportunity(
           'Do not deposit checks or pay third-party vendors for work equipment.',
           'Read notice periods, compensation terms, and confidentiality clauses thoroughly.',
         ];
+
+  const verificationChecklist = [...baseChecklist];
+  if (docAnalysis) {
+    for (const step of docAnalysis.verificationSteps) {
+      if (verificationChecklist.length >= 10) break;
+      if (!verificationChecklist.includes(step)) {
+        verificationChecklist.push(step);
+      }
+    }
+  }
 
   const now = new Date();
 
@@ -326,5 +366,159 @@ export function analyzeOpportunity(
     verificationChecklist,
     disclaimer:
       'This percentage is an estimated risk indicator based solely on the signals you entered—it is not a confirmed probability of fraud or proof that an opportunity is verified.',
+  };
+}
+
+/**
+ * Standalone direct-upload analyzer: extracts structured offer details from the
+ * uploaded PDF/DOCX text, runs fraud-indicator heuristics with no manual form
+ * input required, flags missing details in the report, and strictly conforms to
+ * the existing Firestore report schema and email-privacy constraints.
+ */
+export function analyzeDirectOfferLetter(
+  documentText: string,
+  kind: OpportunityKind,
+  ownerId: string,
+  fileType: SupportedDocumentType
+): AnalysisReport {
+  const details = extractOfferDetails(documentText, kind);
+  const derivedInput: OpportunityInput = {
+    kind,
+    companyName: (details.companyName ?? 'Organization not stated').slice(0, 200),
+    roleTitle: (details.jobRole ?? 'Role not stated').slice(0, 200),
+    compensation: (details.compensation ?? '').slice(0, 200),
+    workMode: details.workMode,
+    recruiterDomain: details.recruiterDomain.slice(0, 200),
+    contactChannel: details.contactChannel,
+    interviewProcess: details.interviewProcess,
+    paymentMentioned: details.paymentMentioned,
+    offerUrgency: details.offerUrgency,
+    sourcePlatform: fileType === 'docx' ? 'DOCX Offer Letter' : 'PDF Offer Letter',
+    offerSummary: formatExtractedOfferSummary(details),
+  };
+
+  const docAnalysis = analyzeOfferDocument(documentText, derivedInput, {
+    directMode: true,
+    missingFields: details.missingFields,
+  });
+
+  // Build concise baseline signal summary matching the 4 existing categories
+  let riskScore = 8 + docAnalysis.scoreDelta;
+  if (details.companyAddress === null) riskScore += 4;
+  if (details.recruiterDomain === '') riskScore += 6;
+  if (details.companyName === null) riskScore += 8;
+
+  const coreFindings: SignalFinding[] = [
+    details.companyName
+      ? {
+          id: 'doc-company-found',
+          category: 'Company Signals',
+          title: `Organization identified: ${details.companyName.slice(0, 120)}`,
+          level: details.companyAddress ? 'low_concern' : 'needs_review',
+          observation: details.companyAddress
+            ? 'Both an organization name and an office address were extracted from the uploaded offer letter. Verify independently that they match official public listings.'
+            : 'An organization name was extracted, but no office address was found in the document.',
+          recommendedAction:
+            'Confirm the organization’s legal name, registration, and office address directly on its official website.',
+        }
+      : {
+          id: 'doc-company-missing',
+          category: 'Company Signals',
+          title: 'Organization name not found in document',
+          level: 'needs_review',
+          observation:
+            'No clear company or organization name was extracted from the uploaded offer letter text.',
+          recommendedAction:
+            'Ask the sender to provide an official offer letter showing the registered legal name of the employer.',
+        },
+    details.recruiterDomain
+      ? {
+          id: 'doc-recruiter-found',
+          category: 'Recruiter Channel',
+          title: `Recruiter domain extracted: ${details.recruiterDomain.slice(0, 120)}`,
+          level:
+            details.contactChannel === 'Corporate Email'
+              ? 'low_concern'
+              : 'needs_review',
+          observation:
+            details.contactChannel === 'Corporate Email'
+              ? 'A custom organization domain appeared in the offer letter. Only the domain is saved—any email username before @ is removed for privacy.'
+              : 'A free webmail domain appeared in the offer letter instead of a dedicated corporate domain.',
+          recommendedAction:
+            'Verify that the domain matches the organization’s primary website and inspect carefully for lookalike spelling.',
+        }
+      : {
+          id: 'doc-recruiter-missing',
+          category: 'Recruiter Channel',
+          title: 'No recruiter contact domain found in document',
+          level: 'needs_review',
+          observation:
+            'The uploaded offer letter did not include an email domain for verifying the sender or HR department.',
+          recommendedAction:
+            'Request an official corporate email contact from the organization’s careers page before responding with personal information.',
+        },
+  ];
+
+  const findings: SignalFinding[] = [...coreFindings];
+  for (const finding of docAnalysis.findings) {
+    if (findings.length >= 10) break;
+    findings.push(finding);
+  }
+
+  const riskPercentage = Math.max(5, Math.min(96, Math.round(riskScore)));
+  const overallLevel = levelFromPercentage(riskPercentage);
+
+  let overallSummary =
+    'Automatic review of your uploaded offer letter found fewer common warning signs. Continue with routine independent verification before signing or sharing personal information.';
+  if (overallLevel === 'high_caution') {
+    overallSummary =
+      'Automatic review of your uploaded offer letter detected multiple notable warning signs. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.';
+  } else if (overallLevel === 'needs_review') {
+    overallSummary =
+      details.missingFields.length > 0
+        ? `Automatic review identified details that warrant closer verification, including ${details.missingFields.length} missing field${details.missingFields.length === 1 ? '' : 's'} not found in the document.`
+        : 'Automatic review of your uploaded offer letter flagged several items that warrant closer verification before proceeding.';
+  }
+
+  const baseChecklist =
+    kind === 'internship'
+      ? [
+          'Confirm the internship listing appears on the official company website or university portal.',
+          'Check that the recruiter domain matches the organization’s primary domain.',
+          'Ask a mentor or campus career advisor to review the offer before signing.',
+        ]
+      : [
+          'Verify the company’s legal name, website, and office address independently.',
+          'Confirm the written salary, joining date, and terms match your interviews.',
+          'Never pay upfront fees, security deposits, or equipment vendor charges.',
+        ];
+
+  const verificationChecklist = [...baseChecklist];
+  for (const step of docAnalysis.verificationSteps) {
+    if (verificationChecklist.length >= 10) break;
+    if (!verificationChecklist.includes(step)) {
+      verificationChecklist.push(step);
+    }
+  }
+
+  const now = new Date();
+
+  return {
+    id: generateReportId(),
+    ownerId,
+    createdAt: now.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    }),
+    createdAtMs: now.getTime(),
+    input: derivedInput,
+    riskPercentage,
+    overallLevel,
+    overallSummary,
+    findings,
+    verificationChecklist,
+    disclaimer:
+      'This percentage is an estimated risk indicator based automatically on extracted document text—it is not proof of fraud or confirmation that an offer is authentic.',
   };
 }

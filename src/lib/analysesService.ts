@@ -111,6 +111,15 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
   const safeDomain = sanitizeDomainOnly(report.input.recruiterDomain);
   const path = `users/${uid}/analyses/${safeId}`;
 
+  const safeFindings = report.findings.slice(0, 10).map((f) => ({
+    id: clampString(f.id, 64),
+    category: f.category,
+    title: clampString(f.title, 300),
+    level: f.level,
+    observation: clampString(f.observation, 1000),
+    recommendedAction: clampString(f.recommendedAction, 1000),
+  }));
+
   // Strict payload sanitation matching firebase-blueprint.json verbatim
   const payload = {
     id: safeId,
@@ -130,7 +139,7 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
     riskPercentage: Math.max(0, Math.min(100, Math.round(report.riskPercentage))),
     overallLevel: report.overallLevel,
     overallSummary: clampString(report.overallSummary, 2000),
-    findings: report.findings.slice(0, 10),
+    findings: safeFindings,
     verificationChecklist: report.verificationChecklist
       .slice(0, 10)
       .map((s) => clampString(s, 400)),
@@ -139,6 +148,8 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
   };
 
   try {
+    // Refresh auth token only if expired (no extra request when valid)
+    await auth.currentUser?.getIdToken(false);
     await setDoc(doc(db, 'users', uid, 'analyses', safeId), payload);
     return {
       ...report,
@@ -148,6 +159,7 @@ export async function saveUserAnalysis(report: AnalysisReport): Promise<Analysis
         ...report.input,
         recruiterDomain: safeDomain,
       },
+      findings: safeFindings,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);

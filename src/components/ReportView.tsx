@@ -5,12 +5,16 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Eye,
+  FileText,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
 import { AnalysisReport, CautionLevel } from '../types';
 import { getLevelLabel } from '../lib/analyzer';
+import { parseStoredOfferDetails } from '../lib/offerDetailsExtractor';
+import { downloadReportPdf } from '../lib/pdfReportExporter';
 
 interface ReportViewProps {
   report: AnalysisReport;
@@ -56,11 +60,16 @@ export function ReportView({
 }: ReportViewProps) {
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
   const [copied, setCopied] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const tier = getTierStyles(report.overallLevel);
   const TierIcon = tier.icon;
   const riskLabel = getLevelLabel(report.overallLevel);
+  const formFindings = report.findings.filter((f) => !f.id.startsWith('pdf-'));
+  const documentFindings = report.findings.filter((f) => f.id.startsWith('pdf-'));
+  const extractedRows = parseStoredOfferDetails(report.input.offerSummary);
 
   const toggleItem = (idx: number) => {
     setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -73,11 +82,27 @@ export function ReportView({
       `Estimated Risk Indicator: ${report.riskPercentage}% (${riskLabel})`,
       '',
       report.overallSummary,
+      ...(extractedRows
+        ? [
+            '',
+            'Extracted Offer Details:',
+            ...extractedRows.map((row) => `- ${row.label}: ${row.value}`),
+          ]
+        : []),
       '',
       'Detected Signals:',
-      ...report.findings.map(
+      ...formFindings.map(
         (f) => `- [${getLevelLabel(f.level)}] ${f.title}`
       ),
+      ...(documentFindings.length > 0
+        ? [
+            '',
+            'Offer Letter Document Findings:',
+            ...documentFindings.map(
+              (f) => `- [${getLevelLabel(f.level)}] ${f.title}`
+            ),
+          ]
+        : []),
       '',
       report.disclaimer,
     ];
@@ -87,6 +112,18 @@ export function ReportView({
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setPdfError(null);
+    setDownloadingPdf(true);
+    try {
+      await downloadReportPdf(report);
+    } catch {
+      setPdfError('Could not generate the PDF right now. Please try again.');
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -107,6 +144,16 @@ export function ReportView({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
+            disabled={downloadingPdf}
+            onClick={() => void handleDownloadPdf()}
+            className="scamern-btn-secondary py-2 px-3.5 text-xs disabled:opacity-60"
+          >
+            <Download className="w-3.5 h-3.5 text-[#4169A8]" />
+            {downloadingPdf ? 'Generating...' : 'Download PDF'}
+          </button>
+
+          <button
+            type="button"
             onClick={handleCopySummary}
             className="scamern-btn-secondary py-2 px-3.5 text-xs"
           >
@@ -123,37 +170,16 @@ export function ReportView({
             )}
           </button>
 
-          {onDelete && !confirmDelete && (
+          {onDelete && (
             <button
               type="button"
               disabled={deleting}
-              onClick={() => setConfirmDelete(true)}
+              onClick={() => setConfirmDelete((prev) => !prev)}
               className="scamern-btn-secondary py-2 px-3.5 text-xs text-[#9B1C1C] border-[#F5C7C7] hover:bg-[#FEF2F2]"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Delete
             </button>
-          )}
-
-          {onDelete && confirmDelete && (
-            <div className="inline-flex items-center gap-2">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => onDelete(report.id)}
-                className="inline-flex items-center gap-1.5 py-2 px-3.5 text-xs font-semibold text-[#FFFFFF] bg-[#9B1C1C] hover:bg-[#7F1D1D] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {deleting ? 'Deleting...' : 'Confirm Delete'}
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setConfirmDelete(false)}
-                className="scamern-btn-secondary py-2 px-3 text-xs"
-              >
-                Cancel
-              </button>
-            </div>
           )}
 
           <button
@@ -166,6 +192,49 @@ export function ReportView({
           </button>
         </div>
       </div>
+
+      {pdfError && (
+        <div
+          role="alert"
+          className="px-6 sm:px-8 py-3 border-b border-[#F5C7C7] bg-[#FEF2F2] text-xs sm:text-sm text-[#9B1C1C] flex items-center gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{pdfError}</span>
+        </div>
+      )}
+
+      {onDelete && confirmDelete && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm report deletion"
+          className="px-6 sm:px-8 py-3.5 border-b border-[#F5C7C7] bg-[#FEF2F2] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <p className="text-xs sm:text-sm text-[#9B1C1C]">
+            Permanently delete this report for{' '}
+            <span className="font-semibold">{report.input.companyName}</span>?
+            This action cannot be undone.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => setConfirmDelete(false)}
+              className="scamern-btn-secondary py-1.5 px-3 text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => onDelete(report.id)}
+              className="inline-flex items-center gap-1.5 py-1.5 px-3.5 text-xs font-semibold text-[#FFFFFF] bg-[#9B1C1C] hover:bg-[#7F1D1D] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {deleting ? 'Deleting...' : 'Confirm Delete'}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="p-6 sm:p-10 space-y-10 bg-[#F5F8FF]">
         <div>
@@ -241,13 +310,98 @@ export function ReportView({
           </p>
         </div>
 
+        {/* Extracted Offer Details (Direct Upload Reports) */}
+        {extractedRows && (
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#172B4D] mb-1.5 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-[#4169A8]" />
+              Extracted Offer Details
+            </h3>
+            <p className="text-xs text-[#5A6B86] mb-4">
+              Automatically parsed from your uploaded document. Any missing details are noted directly below—email usernames and phone numbers are redacted for privacy.
+            </p>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {extractedRows.map((row) => (
+                <div
+                  key={row.label}
+                  className={`rounded-xl border px-4 py-3 ${
+                    row.missing
+                      ? 'bg-[#FFF8EB] border-[#F0D9AD]'
+                      : 'bg-[#FFFFFF] border-[#D6E3F8]'
+                  }`}
+                >
+                  <dt className="text-[11px] font-semibold text-[#5A6B86] mb-1">
+                    {row.label}
+                  </dt>
+                  <dd
+                    className={`text-sm font-medium leading-snug break-words ${
+                      row.missing ? 'text-[#9A5B0A]' : 'text-[#172B4D]'
+                    }`}
+                  >
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+
+        {/* Offer Letter Document Findings */}
+        {documentFindings.length > 0 && (
+          <div>
+            <h3 className="font-display text-lg font-bold text-[#172B4D] mb-1.5 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-[#4169A8]" />
+              Offer Letter Document Findings
+            </h3>
+            <p className="text-xs text-[#5A6B86] mb-4">
+              Based on text extracted locally from your uploaded file. The original document was not stored.
+            </p>
+            <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] px-5 sm:px-6 divide-y divide-[#E4ECFA]">
+              {documentFindings.map((finding) => {
+                const fTier = getTierStyles(finding.level);
+                const FIcon = fTier.icon;
+                return (
+                  <div
+                    key={finding.id}
+                    className="py-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-start"
+                  >
+                    <div className="md:col-span-4">
+                      <div className="text-xs text-[#5A6B86] mb-1">
+                        {finding.category}
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-semibold ${fTier.text}`}
+                      >
+                        <FIcon className="w-3.5 h-3.5 shrink-0" />
+                        {getLevelLabel(finding.level)}
+                      </span>
+                    </div>
+                    <div className="md:col-span-8 space-y-1.5">
+                      <h4 className="font-display text-base font-semibold text-[#172B4D]">
+                        {finding.title}
+                      </h4>
+                      <p className="text-sm leading-relaxed text-[#4A5D7A]">
+                        {finding.observation}
+                      </p>
+                      <p className="text-xs leading-relaxed text-[#254778]">
+                        <span className="font-semibold">What to check:</span>{' '}
+                        {finding.recommendedAction}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Detected Signals */}
         <div>
           <h3 className="font-display text-lg font-bold text-[#172B4D] mb-4">
             Detected Signals
           </h3>
           <div className="divide-y divide-[#D6E3F8] border-y border-[#D6E3F8]">
-            {report.findings.map((finding) => {
+            {formFindings.map((finding) => {
               const fTier = getTierStyles(finding.level);
               const FIcon = fTier.icon;
               return (
@@ -266,12 +420,16 @@ export function ReportView({
                       {getLevelLabel(finding.level)}
                     </span>
                   </div>
-                  <div className="md:col-span-8">
+                  <div className="md:col-span-8 space-y-1.5">
                     <h4 className="font-display text-base font-semibold text-[#172B4D]">
                       {finding.title}
                     </h4>
-                    <p className="mt-1 text-sm leading-relaxed text-[#4A5D7A]">
+                    <p className="text-sm leading-relaxed text-[#4A5D7A]">
                       {finding.observation}
+                    </p>
+                    <p className="text-xs leading-relaxed text-[#254778]">
+                      <span className="font-semibold">What to check:</span>{' '}
+                      {finding.recommendedAction}
                     </p>
                   </div>
                 </div>

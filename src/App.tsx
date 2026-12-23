@@ -102,9 +102,12 @@ function AppShell() {
     try {
       await signOut(auth);
     } finally {
+      setUser(null);
       setReports([]);
+      setHistoryError(null);
+      setHistoryLoading(false);
       setPendingRoute(null);
-      setActiveRoute('home');
+      setActiveRoute('auth');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };

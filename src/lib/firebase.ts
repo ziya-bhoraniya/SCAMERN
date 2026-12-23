@@ -22,6 +22,7 @@ export enum OperationType {
 
 export interface FirestoreErrorInfo {
   error: string;
+  code: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
@@ -30,6 +31,29 @@ export interface FirestoreErrorInfo {
     isAnonymous?: boolean | null;
     providerIds: string[];
   };
+}
+
+export class FirestoreOperationError extends Error {
+  public readonly code: string;
+  public readonly operationType: OperationType;
+
+  constructor(code: string, operationType: OperationType) {
+    super('Unable to complete the requested account operation.');
+    this.name = 'FirestoreOperationError';
+    this.code = code;
+    this.operationType = operationType;
+  }
+}
+
+function extractSafeErrorCode(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const raw = String((error as { code: unknown }).code);
+    // Allow only standard short kebab-case/alphanumeric error codes (never messages or PII)
+    if (/^[a-z0-9/_-]{1,64}$/i.test(raw)) {
+      return raw.replace(/^firestore\//i, '');
+    }
+  }
+  return 'unknown';
 }
 
 function redactPath(path: string | null): string | null {
@@ -43,8 +67,10 @@ export function handleFirestoreError(
   path: string | null
 ): never {
   const safePath = redactPath(path);
+  const code = extractSafeErrorCode(error);
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.name : 'FirestoreError',
+    code,
     authInfo: {
       authenticated: Boolean(auth.currentUser),
       emailVerified: auth.currentUser?.emailVerified ?? null,
@@ -57,7 +83,7 @@ export function handleFirestoreError(
     path: safePath,
   };
   console.error('Firestore operation failed:', JSON.stringify(errInfo));
-  throw new Error('Unable to complete the requested account operation.');
+  throw new FirestoreOperationError(code, operationType);
 }
 
 let connectionTested = false;

@@ -100,60 +100,62 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
           })}
         </nav>
 
-        {/* Zone 3: Profile / Login action (never displays user email) */}
-        <div className="hidden lg:flex items-center shrink-0">
+        {/* Zone 3: Visible Profile / Logout / Login actions (never displays user email) */}
+        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           {user ? (
-            <div ref={profileRef} className="relative">
+            <>
+              <div ref={profileRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen((prev) => !prev)}
+                  aria-expanded={profileOpen}
+                  aria-haspopup="menu"
+                  className="scamern-btn-secondary py-2 px-3.5 text-xs gap-2"
+                >
+                  <span className="w-5 h-5 rounded-full bg-[#EAF2FF] text-[#4169A8] flex items-center justify-center">
+                    <UserRound className="w-3.5 h-3.5" />
+                  </span>
+                  Profile
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-[#4A5D7A] transition-transform duration-150 ${
+                      profileOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {profileOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-2 w-48 rounded-xl bg-[#FFFFFF] border border-[#D6E3F8] shadow-[0_14px_34px_-12px_rgba(23,43,77,0.18)] p-1.5 z-50 animate-fade-in"
+                  >
+                    <div className="px-3 py-2 text-xs text-[#4A5D7A] border-b border-[#EAF2FF] mb-1">
+                      Signed in securely
+                    </div>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelect('history')}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#172B4D] rounded-lg hover:bg-[#EAF2FF] transition-colors cursor-pointer"
+                    >
+                      <History className="w-3.5 h-3.5 text-[#4169A8]" />
+                      Analysis History
+                    </button>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setProfileOpen((prev) => !prev)}
-                aria-expanded={profileOpen}
-                aria-haspopup="menu"
-                className="scamern-btn-secondary py-2 px-3.5 text-xs gap-2"
+                onClick={() => {
+                  setProfileOpen(false);
+                  onLogout();
+                }}
+                className="scamern-btn-secondary py-2 px-3.5 text-xs gap-1.5 text-[#9B1C1C] border-[#F5C7C7] hover:bg-[#FEF2F2] hover:border-[#E5A3A3]"
               >
-                <span className="w-5 h-5 rounded-full bg-[#EAF2FF] text-[#4169A8] flex items-center justify-center">
-                  <UserRound className="w-3.5 h-3.5" />
-                </span>
-                Profile
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-[#4A5D7A] transition-transform duration-150 ${
-                    profileOpen ? 'rotate-180' : ''
-                  }`}
-                />
+                <LogOut className="w-3.5 h-3.5" />
+                Logout
               </button>
-
-              {profileOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-48 rounded-xl bg-[#FFFFFF] border border-[#D6E3F8] shadow-[0_14px_34px_-12px_rgba(23,43,77,0.18)] p-1.5 z-50 animate-fade-in"
-                >
-                  <div className="px-3 py-2 text-xs text-[#4A5D7A] border-b border-[#EAF2FF] mb-1">
-                    Signed in securely
-                  </div>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => handleSelect('history')}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#172B4D] rounded-lg hover:bg-[#EAF2FF] transition-colors cursor-pointer"
-                  >
-                    <History className="w-3.5 h-3.5 text-[#4169A8]" />
-                    Analysis History
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      onLogout();
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#9B1C1C] rounded-lg hover:bg-[#FEF2F2] transition-colors cursor-pointer"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    Logout
-                  </button>
-                </div>
-              )}
-            </div>
+            </>
           ) : (
             <button
               type="button"

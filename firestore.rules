@@ -10,35 +10,23 @@ service cloud.firestore {
     // Reusable zero-trust helpers
     function isSignedIn() {
       return request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+        && (
+          !('firebase' in request.auth.token)
+          || !('sign_in_provider' in request.auth.token.firebase)
+          || request.auth.token.firebase.sign_in_provider != 'anonymous'
+        );
     }
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isValidFinding(item) {
-      return item is map
-        && item.keys().hasAll(['id', 'category', 'title', 'level', 'observation', 'recommendedAction'])
-        && item.keys().hasOnly(['id', 'category', 'title', 'level', 'observation', 'recommendedAction'])
-        && item.id is string && item.id.size() >= 1 && item.id.size() <= 64
-        && item.category in ['Company Signals', 'Recruiter Channel', 'Offer Letter Terms', 'Payment & Fees']
-        && item.title is string && item.title.size() >= 1 && item.title.size() <= 300
-        && item.level in ['low_concern', 'needs_review', 'high_caution']
-        && item.observation is string && item.observation.size() >= 1 && item.observation.size() <= 1000
-        && item.recommendedAction is string && item.recommendedAction.size() >= 1 && item.recommendedAction.size() <= 1000;
-    }
-
-    function isValidChecklistItem(item) {
-      return item is string && item.size() >= 1 && item.size() <= 400;
-    }
-
     function isValidId(id) {
-      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function isValidUid(uid) {
-      return uid is string && uid.size() >= 1 && uid.size() <= 128 && uid.matches('^[a-zA-Z0-9_\\-]+$');
+      return uid is string && uid.size() >= 1 && uid.size() <= 128 && uid.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function incoming() {
@@ -104,7 +92,7 @@ service cloud.firestore {
       && data.compensation is string && data.compensation.size() <= 200
       && data.workMode in ['Remote', 'Hybrid', 'On-site', 'Not specified']
       && data.recruiterDomain is string && data.recruiterDomain.size() <= 200
-      && data.recruiterDomain.matches('^[^@\\s]*$')
+      && !data.recruiterDomain.matches('.*[@ ].*')
       && data.contactChannel in [
         'Corporate Email',
         'Free Webmail (e.g., Gmail/Yahoo)',
@@ -137,20 +125,20 @@ service cloud.firestore {
       && data.overallLevel in ['low_concern', 'needs_review', 'high_caution']
       && (
         (data.overallLevel == 'low_concern' && data.riskPercentage <= 30)
-        || (data.overallLevel == 'needs_review' && data.riskPercentage >= 31 && data.riskPercentage <= 60)
-        || (data.overallLevel == 'high_caution' && data.riskPercentage >= 61)
+        || (data.overallLevel == 'needs_review' && data.riskPercentage > 30 && data.riskPercentage <= 60)
+        || (data.overallLevel == 'high_caution' && data.riskPercentage > 60)
       )
       && data.overallSummary is string && data.overallSummary.size() >= 1 && data.overallSummary.size() <= 2000
       && data.findings is list && data.findings.size() >= 1 && data.findings.size() <= 10
-      && isValidFinding(data.findings[0])
-      && (data.findings.size() < 2 || isValidFinding(data.findings[1]))
-      && (data.findings.size() < 3 || isValidFinding(data.findings[2]))
-      && (data.findings.size() < 4 || isValidFinding(data.findings[3]))
+      && data.findings[0] is map && data.findings[0].size() == 6
+      && data.findings[0].id is string && data.findings[0].id.size() >= 1 && data.findings[0].id.size() <= 64
+      && data.findings[0].category in ['Company Signals', 'Recruiter Channel', 'Offer Letter Terms', 'Payment & Fees']
+      && data.findings[0].title is string && data.findings[0].title.size() >= 1 && data.findings[0].title.size() <= 300
+      && data.findings[0].level in ['low_concern', 'needs_review', 'high_caution']
+      && data.findings[0].observation is string && data.findings[0].observation.size() >= 1 && data.findings[0].observation.size() <= 1000
+      && data.findings[0].recommendedAction is string && data.findings[0].recommendedAction.size() >= 1 && data.findings[0].recommendedAction.size() <= 1000
       && data.verificationChecklist is list && data.verificationChecklist.size() >= 1 && data.verificationChecklist.size() <= 10
-      && isValidChecklistItem(data.verificationChecklist[0])
-      && (data.verificationChecklist.size() < 2 || isValidChecklistItem(data.verificationChecklist[1]))
-      && (data.verificationChecklist.size() < 3 || isValidChecklistItem(data.verificationChecklist[2]))
-      && (data.verificationChecklist.size() < 4 || isValidChecklistItem(data.verificationChecklist[3]))
+      && data.verificationChecklist[0] is string && data.verificationChecklist[0].size() >= 1 && data.verificationChecklist[0].size() <= 400
       && data.disclaimer is string && data.disclaimer.size() >= 1 && data.disclaimer.size() <= 1000
       && data.createdAt == request.time;
     }

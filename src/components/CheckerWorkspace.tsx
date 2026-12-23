@@ -1,9 +1,12 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, PenLine } from 'lucide-react';
 import { AnalysisReport, OpportunityInput, OpportunityKind } from '../types';
-import { analyzeOpportunity } from '../lib/analyzer';
+import { analyzeDirectOfferLetter, analyzeOpportunity } from '../lib/analyzer';
 import { deleteUserAnalysis, saveUserAnalysis } from '../lib/analysesService';
+import { auth, FirestoreOperationError } from '../lib/firebase';
+import { DocumentExtractionResult } from '../lib/documentExtractor';
+import { OfferLetterUpload } from './OfferLetterUpload';
 import { ReportView } from './ReportView';
 
 interface CheckerWorkspaceProps {
@@ -36,7 +39,10 @@ export function CheckerWorkspace({
   onReportSaved,
   onReportDeleted,
 }: CheckerWorkspaceProps) {
+  const [mode, setMode] = useState<'upload' | 'manual'>('upload');
   const [formData, setFormData] = useState<OpportunityInput>(() => emptyInput(kind));
+  const [uploadedDoc, setUploadedDoc] = useState<DocumentExtractionResult | null>(null);
+  const [isExtractingDoc, setIsExtractingDoc] = useState(false);
   const [currentReport, setCurrentReport] = useState<AnalysisReport | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -44,12 +50,16 @@ export function CheckerWorkspace({
 
   useEffect(() => {
     setFormData(emptyInput(kind));
+    setUploadedDoc(null);
+    setIsExtractingDoc(false);
     setCurrentReport(null);
     setErrorMessage(null);
   }, [kind]);
 
   const handleReset = () => {
     setFormData(emptyInput(kind));
+    setUploadedDoc(null);
+    setIsExtractingDoc(false);
     setCurrentReport(null);
     setErrorMessage(null);
   };
@@ -68,6 +78,70 @@ export function CheckerWorkspace({
     }
   };
 
+  const handleAnalysisError = (error: unknown) => {
+    if (error instanceof FirestoreOperationError) {
+      switch (error.code) {
+        case 'resource-exhausted':
+          setErrorMessage(
+            'Daily database quota has been reached. Quota resets at midnight Pacific time.'
+          );
+          break;
+        case 'unauthenticated':
+          setErrorMessage(
+            'Your sign-in session expired. Please sign out, sign back in, and try again.'
+          );
+          break;
+        case 'permission-denied':
+          setErrorMessage(
+            'Permission was denied when saving this report. Please sign out, sign back in, and try again.'
+          );
+          break;
+        case 'unavailable':
+        case 'deadline-exceeded':
+          setErrorMessage(
+            'Could not reach the database right now. Please verify your internet connection and try again.'
+          );
+          break;
+        default:
+          setErrorMessage(
+            'Could not save your analysis right now. Please verify your connection and try again.'
+          );
+      }
+    } else {
+      setErrorMessage(
+        'Could not save your analysis right now. Please verify your connection and try again.'
+      );
+    }
+  };
+
+  const handleDirectAnalyze = async () => {
+    if (!uploadedDoc) {
+      setErrorMessage('Please upload a PDF or DOCX offer letter first.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsAnalyzing(true);
+
+    try {
+      const report = analyzeDirectOfferLetter(
+        uploadedDoc.extractedText,
+        kind,
+        user.uid,
+        uploadedDoc.fileType
+      );
+      const savedReport = await saveUserAnalysis(report);
+      if (auth.currentUser?.uid !== user.uid) return;
+      onReportSaved(savedReport);
+      setCurrentReport(savedReport);
+    } catch (error) {
+      if (auth.currentUser?.uid !== user.uid) return;
+      handleAnalysisError(error);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (!formData.companyName.trim() || !formData.roleTitle.trim()) {
@@ -79,14 +153,18 @@ export function CheckerWorkspace({
     setIsAnalyzing(true);
 
     try {
-      const report = analyzeOpportunity({ ...formData, kind }, user.uid);
+      const report = analyzeOpportunity(
+        { ...formData, kind },
+        user.uid,
+        uploadedDoc?.extractedText
+      );
       const savedReport = await saveUserAnalysis(report);
+      if (auth.currentUser?.uid !== user.uid) return;
       onReportSaved(savedReport);
       setCurrentReport(savedReport);
-    } catch {
-      setErrorMessage(
-        'Could not save your analysis right now. Please verify your connection and try again.'
-      );
+    } catch (error) {
+      if (auth.currentUser?.uid !== user.uid) return;
+      handleAnalysisError(error);
     } finally {
       setIsAnalyzing(false);
     }
@@ -105,8 +183,9 @@ export function CheckerWorkspace({
               : 'Check a job offer'}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#4A5D7A] leading-relaxed">
-            Enter your opportunity details below. Your analysis is saved to your
-            private account history.
+            {mode === 'upload'
+              ? 'Upload your PDF or DOCX offer letter directly—no manual typing required. Your report is saved to your private history.'
+              : 'Enter your opportunity details below, with an optional offer letter upload. Your analysis is saved to your private account history.'}
           </p>
         </div>
 
@@ -122,6 +201,13 @@ export function CheckerWorkspace({
           </div>
         ) : currentReport ? (
           <div className="space-y-4">
+            <div
+              role="status"
+              className="p-3.5 rounded-xl bg-[#ECFDF8] border border-[#B8E6DA] text-sm text-[#0F766E] flex items-center gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Automatically saved to your private Analysis History.</span>
+            </div>
             {errorMessage && (
               <div
                 role="alert"
@@ -141,19 +227,120 @@ export function CheckerWorkspace({
             />
           </div>
         ) : (
-          <div className="scamern-card overflow-hidden animate-fade-in">
-            <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#F5C7C7] text-sm text-[#9B1C1C] flex items-start gap-2.5"
+          <div className="space-y-5 animate-fade-in">
+            <div className="flex justify-center">
+              <div
+                role="tablist"
+                aria-label="Analysis mode"
+                className="inline-flex items-center gap-1 p-1 bg-[#EAF2FF] border border-[#D6E3F8] rounded-xl"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'upload'}
+                  onClick={() => {
+                    setMode('upload');
+                    setErrorMessage(null);
+                  }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    mode === 'upload'
+                      ? 'bg-[#4169A8] text-[#FFFFFF] shadow-sm'
+                      : 'text-[#4A5D7A] hover:text-[#172B4D]'
+                  }`}
                 >
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
+                  <FileText className="w-4 h-4" />
+                  Upload Offer Letter
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'manual'}
+                  onClick={() => {
+                    setMode('manual');
+                    setErrorMessage(null);
+                  }}
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                    mode === 'manual'
+                      ? 'bg-[#4169A8] text-[#FFFFFF] shadow-sm'
+                      : 'text-[#4A5D7A] hover:text-[#172B4D]'
+                  }`}
+                >
+                  <PenLine className="w-4 h-4" />
+                  Enter Details Manually
+                </button>
+              </div>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {mode === 'upload' ? (
+              <div className="scamern-card p-6 sm:p-8 space-y-6">
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#F5C7C7] text-sm text-[#9B1C1C] flex items-start gap-2.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                <OfferLetterUpload
+                  value={uploadedDoc}
+                  onChange={(doc) => {
+                    setUploadedDoc(doc);
+                    setErrorMessage(null);
+                  }}
+                  onExtractingChange={setIsExtractingDoc}
+                  disabled={isAnalyzing}
+                />
+
+                <div className="pt-4 border-t border-[#D6E3F8] flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-[#5A6B86]">
+                    Missing details in the document are noted automatically in the report.
+                  </p>
+                  <div className="flex items-center gap-3 ml-auto">
+                    {uploadedDoc && (
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="scamern-btn-secondary"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!uploadedDoc || isExtractingDoc || isAnalyzing}
+                      onClick={() => void handleDirectAnalyze()}
+                      className="scamern-btn-primary disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {isExtractingDoc ? 'Reading Document...' : 'Analyse Offer Letter'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="scamern-card overflow-hidden">
+                <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
+                  {errorMessage && (
+                    <div
+                      role="alert"
+                      className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#F5C7C7] text-sm text-[#9B1C1C] flex items-start gap-2.5"
+                    >
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{errorMessage}</span>
+                    </div>
+                  )}
+
+                  <OfferLetterUpload
+                    value={uploadedDoc}
+                    onChange={setUploadedDoc}
+                    onExtractingChange={setIsExtractingDoc}
+                    disabled={isAnalyzing}
+                    optional
+                    description="attach your PDF or DOCX offer letter to combine document findings with the details entered below."
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
                   <label
                     htmlFor="companyName"
@@ -383,11 +570,17 @@ export function CheckerWorkspace({
                 >
                   Reset
                 </button>
-                <button type="submit" className="scamern-btn-primary">
-                  Analyze Opportunity
+                <button
+                  type="submit"
+                  disabled={isExtractingDoc}
+                  className="scamern-btn-primary disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isExtractingDoc ? 'Reading Document...' : 'Analyze Opportunity'}
                 </button>
               </div>
             </form>
+              </div>
+            )}
           </div>
         )}
       </div>
