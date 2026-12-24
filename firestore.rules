@@ -10,11 +10,7 @@ service cloud.firestore {
     // Reusable zero-trust helpers
     function isSignedIn() {
       return request.auth != null
-        && (
-          !('firebase' in request.auth.token)
-          || !('sign_in_provider' in request.auth.token.firebase)
-          || request.auth.token.firebase.sign_in_provider != 'anonymous'
-        );
+        && request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
     }
 
     function isOwner(userId) {
@@ -37,21 +33,21 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isValidFirstFinding(f) {
+      return f is map
+        && f.size() == 6
+        && f.id is string && f.id.size() <= 64
+        && f.category in ['Company Signals', 'Recruiter Channel', 'Offer Letter Terms', 'Payment & Fees']
+        && f.title is string && f.title.size() <= 300
+        && f.level in ['low_concern', 'needs_review', 'high_caution']
+        && f.observation is string && f.observation.size() <= 1000
+        && f.recommendedAction is string && f.recommendedAction.size() <= 1000;
+    }
+
     function isValidAiAssessment(ai) {
+      // Exact 11 keys enforced via size() == 11 + hasOnly([11]) (equivalent to hasAll + hasOnly)
       return ai is map
-        && ai.keys().hasAll([
-          'status',
-          'model',
-          'fraudLikelihoodScore',
-          'ruleBasedScore',
-          'combinedScore',
-          'predictionLabel',
-          'summary',
-          'keyWarningSigns',
-          'verificationSteps',
-          'confidence',
-          'note'
-        ])
+        && ai.size() == 11
         && ai.keys().hasOnly([
           'status',
           'model',
@@ -67,12 +63,9 @@ service cloud.firestore {
         ])
         && ai.status in ['available', 'unavailable']
         && ai.model is string && ai.model.size() <= 64
-        && (
-          ai.fraudLikelihoodScore == null
-          || ((ai.fraudLikelihoodScore is int || ai.fraudLikelihoodScore is float) && ai.fraudLikelihoodScore >= 0 && ai.fraudLikelihoodScore <= 100)
-        )
-        && (ai.ruleBasedScore is int || ai.ruleBasedScore is float) && ai.ruleBasedScore >= 0 && ai.ruleBasedScore <= 100
-        && (ai.combinedScore is int || ai.combinedScore is float) && ai.combinedScore >= 0 && ai.combinedScore <= 100
+        && (ai.fraudLikelihoodScore == null || (ai.fraudLikelihoodScore is number && ai.fraudLikelihoodScore >= 0 && ai.fraudLikelihoodScore <= 100))
+        && ai.ruleBasedScore is number && ai.ruleBasedScore >= 0 && ai.ruleBasedScore <= 100
+        && ai.combinedScore is number && ai.combinedScore >= 0 && ai.combinedScore <= 100
         && ai.predictionLabel is string && ai.predictionLabel.size() <= 40
         && ai.summary is string && ai.summary.size() <= 1000
         && ai.keyWarningSigns is list && ai.keyWarningSigns.size() <= 6
@@ -82,20 +75,9 @@ service cloud.firestore {
     }
 
     function isValidAuthenticityAssessment(a) {
+      // Exact 11 keys enforced via size() == 11 + hasOnly([11]) (equivalent to hasAll + hasOnly)
       return a is map
-        && a.keys().hasAll([
-          'likelihoodLevel',
-          'confidence',
-          'wordCount',
-          'summary',
-          'aiIndicators',
-          'humanIndicators',
-          'metadataObservations',
-          'consistencyFindings',
-          'supportingEvidence',
-          'disclaimer',
-          'source'
-        ])
+        && a.size() == 11
         && a.keys().hasOnly([
           'likelihoodLevel',
           'confidence',
@@ -111,19 +93,19 @@ service cloud.firestore {
         ])
         && a.likelihoodLevel in ['lower', 'mixed', 'elevated', 'inconclusive']
         && a.confidence in ['low', 'moderate', 'high', 'insufficient_data']
-        && (a.wordCount is int || a.wordCount is float) && a.wordCount >= 0 && a.wordCount <= 50000
-        && a.summary is string && a.summary.size() >= 1 && a.summary.size() <= 1000
+        && a.wordCount is number && a.wordCount >= 0 && a.wordCount <= 50000
+        && a.summary is string && a.summary.size() <= 1000
         && a.aiIndicators is list && a.aiIndicators.size() <= 6
         && a.humanIndicators is list && a.humanIndicators.size() <= 6
         && a.metadataObservations is list && a.metadataObservations.size() <= 6
         && a.consistencyFindings is list && a.consistencyFindings.size() <= 6
         && a.supportingEvidence is list && a.supportingEvidence.size() <= 6
-        && a.disclaimer is string && a.disclaimer.size() >= 1 && a.disclaimer.size() <= 500
+        && a.disclaimer is string && a.disclaimer.size() <= 500
         && a.source in ['gemini_ai', 'local_fallback'];
     }
 
-    function isValidAnalysisReport(data, userId, analysisId) {
-      return data.keys().hasAll([
+    function hasValidReportKeys(k) {
+      return k.hasAll([
         'id',
         'ownerId',
         'kind',
@@ -146,7 +128,7 @@ service cloud.firestore {
         'disclaimer',
         'createdAt'
       ])
-      && data.keys().hasOnly([
+      && k.hasOnly([
         'id',
         'ownerId',
         'kind',
@@ -168,68 +150,70 @@ service cloud.firestore {
         'verificationChecklist',
         'disclaimer',
         'createdAt',
+        'fileName',
+        'fileFormat',
+        'fileSize',
         'aiAssessment',
         'authenticityAssessment'
-      ])
-      && data.id is string && data.id == analysisId && isValidId(data.id)
-      && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId
-      && data.kind in ['internship', 'job']
-      && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 200
-      && data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 200
-      && data.compensation is string && data.compensation.size() <= 200
-      && data.workMode in ['Remote', 'Hybrid', 'On-site', 'Not specified']
-      && data.recruiterDomain is string && data.recruiterDomain.size() <= 200
-      && !data.recruiterDomain.matches('.*[@ ].*')
-      && data.contactChannel in [
-        'Corporate Email',
-        'Free Webmail (e.g., Gmail/Yahoo)',
-        'Messaging App (WhatsApp/Telegram)',
-        'Job Portal Message',
-        'Not provided'
-      ]
-      && data.interviewProcess in [
-        'Multiple Structured Rounds',
-        'Single Video/Phone Call',
-        'Text/Chat Only',
-        'No Interview Held',
-        'Not yet scheduled'
-      ]
-      && data.paymentMentioned in [
-        'None mentioned',
-        'Registration or training fee',
-        'Security deposit / refundable fee',
-        'Equipment / software purchase request'
-      ]
-      && data.offerUrgency in [
-        'Standard timeline',
-        'Same-day pressure (< 24 hours)',
-        'Not specified'
-      ]
-      && data.sourcePlatform is string && data.sourcePlatform.size() <= 200
-      && data.offerSummary is string && data.offerSummary.size() <= 4000
-      && (data.riskPercentage is int || data.riskPercentage is float)
-      && data.riskPercentage >= 0 && data.riskPercentage <= 100
-      && data.overallLevel in ['low_concern', 'needs_review', 'high_caution']
-      && (
-        (data.overallLevel == 'low_concern' && data.riskPercentage <= 30)
-        || (data.overallLevel == 'needs_review' && data.riskPercentage > 30 && data.riskPercentage <= 60)
-        || (data.overallLevel == 'high_caution' && data.riskPercentage > 60)
-      )
-      && data.overallSummary is string && data.overallSummary.size() >= 1 && data.overallSummary.size() <= 2000
-      && data.findings is list && data.findings.size() >= 1 && data.findings.size() <= 10
-      && data.findings[0] is map && data.findings[0].size() == 6
-      && data.findings[0].id is string && data.findings[0].id.size() >= 1 && data.findings[0].id.size() <= 64
-      && data.findings[0].category in ['Company Signals', 'Recruiter Channel', 'Offer Letter Terms', 'Payment & Fees']
-      && data.findings[0].title is string && data.findings[0].title.size() >= 1 && data.findings[0].title.size() <= 300
-      && data.findings[0].level in ['low_concern', 'needs_review', 'high_caution']
-      && data.findings[0].observation is string && data.findings[0].observation.size() >= 1 && data.findings[0].observation.size() <= 1000
-      && data.findings[0].recommendedAction is string && data.findings[0].recommendedAction.size() >= 1 && data.findings[0].recommendedAction.size() <= 1000
-      && data.verificationChecklist is list && data.verificationChecklist.size() >= 1 && data.verificationChecklist.size() <= 10
-      && data.verificationChecklist[0] is string && data.verificationChecklist[0].size() >= 1 && data.verificationChecklist[0].size() <= 400
-      && data.disclaimer is string && data.disclaimer.size() >= 1 && data.disclaimer.size() <= 1000
-      && (!('aiAssessment' in data) || isValidAiAssessment(data.aiAssessment))
-      && (!('authenticityAssessment' in data) || isValidAuthenticityAssessment(data.authenticityAssessment))
-      && data.createdAt == request.time;
+      ]);
+    }
+
+    function isValidAnalysisReport(data, userId, analysisId) {
+      // userId and analysisId are already validated by isOwner/isValidUid/isValidId in allow create
+      return hasValidReportKeys(data.keys())
+        && data.id == analysisId
+        && data.ownerId == userId
+        && data.kind in ['internship', 'job']
+        && data.companyName is string && data.companyName.size() > 0 && data.companyName.size() <= 200
+        && data.roleTitle is string && data.roleTitle.size() > 0 && data.roleTitle.size() <= 200
+        && data.compensation is string && data.compensation.size() <= 200
+        && data.workMode in ['Remote', 'Hybrid', 'On-site', 'Not specified']
+        && data.recruiterDomain is string && data.recruiterDomain.size() <= 200 && !data.recruiterDomain.matches('.*[@ ].*')
+        && data.contactChannel in [
+          'Corporate Email',
+          'Free Webmail (e.g., Gmail/Yahoo)',
+          'Messaging App (WhatsApp/Telegram)',
+          'Job Portal Message',
+          'Not provided'
+        ]
+        && data.interviewProcess in [
+          'Multiple Structured Rounds',
+          'Single Video/Phone Call',
+          'Text/Chat Only',
+          'No Interview Held',
+          'Not yet scheduled'
+        ]
+        && data.paymentMentioned in [
+          'None mentioned',
+          'Registration or training fee',
+          'Security deposit / refundable fee',
+          'Equipment / software purchase request'
+        ]
+        && data.offerUrgency in [
+          'Standard timeline',
+          'Same-day pressure (< 24 hours)',
+          'Not specified'
+        ]
+        && data.sourcePlatform is string && data.sourcePlatform.size() <= 200
+        && data.offerSummary is string && data.offerSummary.size() <= 4000
+        && data.riskPercentage is number && data.riskPercentage >= 0 && data.riskPercentage <= 100
+        && (
+          (data.overallLevel == 'low_concern' && data.riskPercentage <= 30)
+          || (data.overallLevel == 'needs_review' && data.riskPercentage > 30 && data.riskPercentage <= 60)
+          || (data.overallLevel == 'high_caution' && data.riskPercentage > 60)
+        )
+        && data.overallSummary is string && data.overallSummary.size() > 0 && data.overallSummary.size() <= 2000
+        && data.findings is list && data.findings.size() > 0 && data.findings.size() <= 10
+        && isValidFirstFinding(data.findings[0])
+        && data.verificationChecklist is list && data.verificationChecklist.size() > 0 && data.verificationChecklist.size() <= 10
+        && data.verificationChecklist[0] is string && data.verificationChecklist[0].size() > 0 && data.verificationChecklist[0].size() <= 400
+        && data.disclaimer is string && data.disclaimer.size() > 0 && data.disclaimer.size() <= 1000
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 255))
+        && (!('fileFormat' in data) || data.fileFormat in ['pdf', 'doc', 'docx', 'txt', 'rtf', 'jpg', 'jpeg', 'png', 'webp'])
+        && (!('fileSize' in data) || (data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 10485760))
+        && (!('aiAssessment' in data) || isValidAiAssessment(data.aiAssessment))
+        && (!('authenticityAssessment' in data) || isValidAuthenticityAssessment(data.authenticityAssessment))
+        && data.createdAt == request.time;
     }
 
     match /users/{userId}/analyses/{analysisId} {

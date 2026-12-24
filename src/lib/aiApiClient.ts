@@ -5,14 +5,26 @@ import {
   AuthenticityConfidence,
   AuthenticityLikelihood,
   DocumentMetadata,
+  OpportunityInput,
+  SupportedDocumentType,
 } from '../types';
-import { levelFromPercentage } from './analyzer';
+import {
+  analyzeDirectOfferLetter,
+  levelFromPercentage,
+  UploadedFileMeta,
+} from './analyzer';
 import {
   analyzeDocumentAuthenticityLocally,
   redactDocumentText,
 } from './authenticityAnalyzer';
+import {
+  DocumentExtractionResult,
+  getSourcePlatformForFormat,
+  isImageDocumentType,
+} from './documentExtractor';
 
-const AI_REQUEST_TIMEOUT_MS = 18000;
+const TEXT_REQUEST_TIMEOUT_MS = 45000;
+const IMAGE_REQUEST_TIMEOUT_MS = 55000;
 
 function clampScore(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -42,6 +54,20 @@ export function computeCombinedAiRiskScore(
   return hasExplicitPaymentRequest ? Math.max(70, blended) : blended;
 }
 
+interface ExtractedImageDetails {
+  companyName?: string;
+  roleTitle?: string;
+  compensation?: string;
+  joiningDate?: string;
+  recruiterDomain?: string;
+  companyAddress?: string;
+  workMode?: string;
+  contactChannel?: string;
+  interviewProcess?: string;
+  paymentMentioned?: string;
+  offerUrgency?: string;
+}
+
 interface ServerAiResponse {
   aiAssessment?: {
     status?: string;
@@ -66,6 +92,8 @@ interface ServerAiResponse {
     disclaimer?: string;
     source?: string;
   } | null;
+  extractedText?: string;
+  extractedDetails?: ExtractedImageDetails;
 }
 
 const VALID_LIKELIHOODS: AuthenticityLikelihood[] = [
@@ -80,6 +108,47 @@ const VALID_CONFIDENCES: AuthenticityConfidence[] = [
   'high',
   'insufficient_data',
 ];
+const VALID_WORK_MODES: OpportunityInput['workMode'][] = [
+  'Remote',
+  'Hybrid',
+  'On-site',
+  'Not specified',
+];
+const VALID_CONTACT_CHANNELS: OpportunityInput['contactChannel'][] = [
+  'Corporate Email',
+  'Free Webmail (e.g., Gmail/Yahoo)',
+  'Messaging App (WhatsApp/Telegram)',
+  'Job Portal Message',
+  'Not provided',
+];
+const VALID_INTERVIEW_PROCESSES: OpportunityInput['interviewProcess'][] = [
+  'Multiple Structured Rounds',
+  'Single Video/Phone Call',
+  'Text/Chat Only',
+  'No Interview Held',
+  'Not yet scheduled',
+];
+const VALID_PAYMENTS: OpportunityInput['paymentMentioned'][] = [
+  'None mentioned',
+  'Registration or training fee',
+  'Security deposit / refundable fee',
+  'Equipment / software purchase request',
+];
+const VALID_URGENCY: OpportunityInput['offerUrgency'][] = [
+  'Standard timeline',
+  'Same-day pressure (< 24 hours)',
+  'Not specified',
+];
+
+function cleanDomain(raw: string | undefined): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^.*@/, '')
+    .replace(/\s+/g, '')
+    .slice(0, 200);
+}
 
 function unavailableFallback(ruleBasedScore: number, note: string): AiAssessment {
   return {
@@ -97,51 +166,242 @@ function unavailableFallback(ruleBasedScore: number, note: string): AiAssessment
   };
 }
 
+function buildImageFallbackAuthenticity(fileType: SupportedDocumentType): AuthenticityAssessment {
+  const label = fileType.toUpperCase();
+  return {
+    likelihoodLevel: 'inconclusive',
+    confidence: 'insufficient_data',
+    wordCount: 0,
+    summary: `Inconclusive: text inside this ${label} image could not be extracted automatically while Gemini AI is unavailable. Please retry shortly or upload a text-based PDF/DOCX/TXT/RTF document.`,
+    aiIndicators: ['Unable to inspect writing style because image OCR was unavailable.'],
+    humanIndicators: ['No reliable visual authorship indicators could be verified offline.'],
+    metadataObservations: [
+      `Uploaded file format is ${label}. Visual layout and EXIF metadata alone cannot prove document authenticity.`,
+    ],
+    consistencyFindings: [
+      'Manual verification of the company name, recruiter email domain, and offer terms is required.',
+    ],
+    supportingEvidence: [],
+    disclaimer:
+      'Authorship and authenticity likelihood is strictly an estimate based on writing style, template cues, visible layout, and available metadata. It cannot conclusively prove whether a document is AI-generated, genuine, or forged.',
+    source: 'local_fallback',
+  };
+}
+
+function formatImageExtractedSummary(details: ExtractedImageDetails, visibleText: string): string {
+  const lines = [
+    'Extracted Offer Details (Direct Upload):',
+    `Company Name: ${details.companyName?.trim() || 'Not found in document'}`,
+    `Job Role: ${details.roleTitle?.trim() || 'Not found in document'}`,
+    `Salary / Stipend: ${details.compensation?.trim() || 'Not found in document'}`,
+    `Joining Date: ${details.joiningDate?.trim() || 'Not found in document'}`,
+    `Recruiter Domain: ${cleanDomain(details.recruiterDomain) || 'Not found in document'}`,
+    `Company Address: ${details.companyAddress?.trim() || 'Not found in document'}`,
+  ];
+  const note = visibleText.trim().slice(0, 600);
+  if (note) {
+    lines.push('', `Visible excerpt (redacted): ${note}`);
+  }
+  return lines.join('\n').slice(0, 3900);
+}
+
 /**
- * Calls SCAMERN's server-side Gemini AI endpoint (/api/ai/analyze) with redacted inputs.
- * Gracefully falls back to deterministic rule-based and local authenticity analysis if unreachable.
+ * Calls SCAMERN's server-side Gemini AI endpoint (/api/ai/analyze) with redacted inputs
+ * or validated image bytes (JPG, JPEG, PNG, WEBP). Gracefully falls back to deterministic
+ * rule-based and local authenticity analysis if unreachable.
  */
 export async function enrichReportWithGeminiAI(params: {
   baseReport: AnalysisReport;
+  docResult?: DocumentExtractionResult | null;
   documentText?: string;
-  fileType?: 'pdf' | 'docx';
+  fileType?: SupportedDocumentType;
   metadata?: DocumentMetadata;
+  isDirectUpload?: boolean;
 }): Promise<AnalysisReport> {
-  const { baseReport, documentText, fileType, metadata } = params;
-  const ruleBasedScore = clampScore(baseReport.riskPercentage);
-  const hasExplicitPaymentRequest =
-    baseReport.input.paymentMentioned !== 'None mentioned';
+  const {
+    baseReport,
+    docResult,
+    isDirectUpload = false,
+  } = params;
+
+  const effectiveFileType: SupportedDocumentType | undefined =
+    docResult?.fileType ?? params.fileType ?? baseReport.fileFormat;
+  const effectiveMetadata: DocumentMetadata | undefined =
+    docResult?.metadata ?? params.metadata;
+  const isImage = Boolean(
+    docResult?.isImage &&
+      docResult.imageBase64 &&
+      effectiveFileType &&
+      isImageDocumentType(effectiveFileType)
+  );
+  const rawDocText = !isImage
+    ? (docResult?.extractedText ?? params.documentText ?? '').trim()
+    : '';
+  const fileMeta: UploadedFileMeta | undefined =
+    docResult && effectiveFileType
+      ? {
+          fileName: docResult.fileName,
+          fileFormat: effectiveFileType,
+          fileSize: docResult.fileSize,
+        }
+      : baseReport.fileName && baseReport.fileFormat && typeof baseReport.fileSize === 'number'
+      ? {
+          fileName: baseReport.fileName,
+          fileFormat: baseReport.fileFormat,
+          fileSize: baseReport.fileSize,
+        }
+      : undefined;
+
+  let workingReport: AnalysisReport = fileMeta
+    ? {
+        ...baseReport,
+        fileName: fileMeta.fileName,
+        fileFormat: fileMeta.fileFormat,
+        fileSize: fileMeta.fileSize,
+      }
+    : baseReport;
+
+  let ruleBasedScore = clampScore(workingReport.riskPercentage);
+  let hasExplicitPaymentRequest =
+    workingReport.input.paymentMentioned !== 'None mentioned';
 
   let aiAssessment: AiAssessment | null = null;
   let authenticityAssessment: AuthenticityAssessment | undefined;
+  let fallbackReason =
+    'Gemini AI analysis is temporarily unavailable right now. Showing deterministic rule-based assessment instead.';
 
+  const timeoutMs = isImage ? IMAGE_REQUEST_TIMEOUT_MS : TEXT_REQUEST_TIMEOUT_MS;
   const controller = new AbortController();
   const timer =
     typeof window !== 'undefined'
-      ? window.setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS)
-      : setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+      ? window.setTimeout(() => controller.abort(), timeoutMs)
+      : setTimeout(() => controller.abort(), timeoutMs);
 
   try {
+    const requestBody = isImage && docResult && effectiveFileType
+      ? {
+          input: {
+            ...workingReport.input,
+            offerSummary: redactDocumentText(workingReport.input.offerSummary),
+          },
+          ruleBasedScore,
+          fileType: effectiveFileType,
+          imageData: {
+            fileName: docResult.fileName,
+            fileType: effectiveFileType,
+            mimeType: docResult.mimeType,
+            base64: docResult.imageBase64,
+          },
+        }
+      : {
+          input: {
+            ...workingReport.input,
+            offerSummary: redactDocumentText(workingReport.input.offerSummary),
+          },
+          ruleBasedScore,
+          documentText: rawDocText
+            ? redactDocumentText(rawDocText).slice(0, 24000)
+            : undefined,
+          fileType: effectiveFileType,
+          metadata: effectiveMetadata,
+        };
+
     const response = await fetch('/api/ai/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        input: {
-          ...baseReport.input,
-          offerSummary: redactDocumentText(baseReport.input.offerSummary),
-        },
-        ruleBasedScore,
-        documentText: documentText
-          ? redactDocumentText(documentText).slice(0, 24000)
-          : undefined,
-        fileType,
-        metadata,
-      }),
+      body: JSON.stringify(requestBody),
       signal: controller.signal,
     });
 
     if (response.ok) {
       const data = (await response.json()) as ServerAiResponse;
+
+      // For image uploads, fold redacted extracted text & structured details back into the report
+      if (isImage && effectiveFileType) {
+        const visibleText = data.extractedText
+          ? redactDocumentText(data.extractedText).trim()
+          : '';
+        const details = data.extractedDetails ?? {};
+
+        if (isDirectUpload) {
+          if (visibleText.length >= 20) {
+            const enrichedDirect = analyzeDirectOfferLetter(
+              visibleText,
+              workingReport.input.kind,
+              workingReport.ownerId,
+              effectiveFileType,
+              fileMeta
+            );
+            const mergedInput: OpportunityInput = {
+              ...enrichedDirect.input,
+              companyName:
+                details.companyName?.trim() || enrichedDirect.input.companyName,
+              roleTitle:
+                details.roleTitle?.trim() || enrichedDirect.input.roleTitle,
+              compensation:
+                details.compensation?.trim() || enrichedDirect.input.compensation,
+              recruiterDomain:
+                cleanDomain(details.recruiterDomain) ||
+                enrichedDirect.input.recruiterDomain,
+              workMode: VALID_WORK_MODES.includes(
+                details.workMode as OpportunityInput['workMode']
+              )
+                ? (details.workMode as OpportunityInput['workMode'])
+                : enrichedDirect.input.workMode,
+              contactChannel: VALID_CONTACT_CHANNELS.includes(
+                details.contactChannel as OpportunityInput['contactChannel']
+              )
+                ? (details.contactChannel as OpportunityInput['contactChannel'])
+                : enrichedDirect.input.contactChannel,
+              interviewProcess: VALID_INTERVIEW_PROCESSES.includes(
+                details.interviewProcess as OpportunityInput['interviewProcess']
+              )
+                ? (details.interviewProcess as OpportunityInput['interviewProcess'])
+                : enrichedDirect.input.interviewProcess,
+              paymentMentioned: VALID_PAYMENTS.includes(
+                details.paymentMentioned as OpportunityInput['paymentMentioned']
+              )
+                ? (details.paymentMentioned as OpportunityInput['paymentMentioned'])
+                : enrichedDirect.input.paymentMentioned,
+              offerUrgency: VALID_URGENCY.includes(
+                details.offerUrgency as OpportunityInput['offerUrgency']
+              )
+                ? (details.offerUrgency as OpportunityInput['offerUrgency'])
+                : enrichedDirect.input.offerUrgency,
+              sourcePlatform: getSourcePlatformForFormat(effectiveFileType),
+              offerSummary: formatImageExtractedSummary(details, visibleText),
+            };
+            workingReport = {
+              ...enrichedDirect,
+              id: workingReport.id,
+              createdAt: workingReport.createdAt,
+              createdAtMs: workingReport.createdAtMs,
+              input: mergedInput,
+            };
+          } else {
+            workingReport = {
+              ...workingReport,
+              input: {
+                ...workingReport.input,
+                companyName:
+                  details.companyName?.trim() || workingReport.input.companyName,
+                roleTitle: details.roleTitle?.trim() || workingReport.input.roleTitle,
+                compensation:
+                  details.compensation?.trim() || workingReport.input.compensation,
+                recruiterDomain:
+                  cleanDomain(details.recruiterDomain) ||
+                  workingReport.input.recruiterDomain,
+                sourcePlatform: getSourcePlatformForFormat(effectiveFileType),
+                offerSummary: formatImageExtractedSummary(details, visibleText),
+              },
+            };
+          }
+          ruleBasedScore = clampScore(workingReport.riskPercentage);
+          hasExplicitPaymentRequest =
+            workingReport.input.paymentMentioned !== 'None mentioned';
+        }
+      }
+
       const ai = data.aiAssessment;
       if (
         ai &&
@@ -183,12 +443,20 @@ export async function enrichReportWithGeminiAI(params: {
           confidence: conf,
           note: hasExplicitPaymentRequest
             ? 'Combined score blends rule-based checks (45%) with Gemini AI assessment (55%) and applies a high-risk floor due to explicit payment request.'
+            : isImage
+            ? 'Combined score blends visible-text rule checks (45%) with Gemini AI multimodal review (55%).'
             : 'Combined score blends deterministic rule-based checks (45%) with Gemini AI assessment (55%).',
         };
       }
 
       const auth = data.authenticityAssessment;
-      if (documentText && fileType && auth && typeof auth.summary === 'string' && auth.summary.trim()) {
+      if (
+        (rawDocText || isImage) &&
+        effectiveFileType &&
+        auth &&
+        typeof auth.summary === 'string' &&
+        auth.summary.trim()
+      ) {
         authenticityAssessment = {
           likelihoodLevel: VALID_LIKELIHOODS.includes(
             auth.likelihoodLevel as AuthenticityLikelihood
@@ -200,7 +468,7 @@ export async function enrichReportWithGeminiAI(params: {
           )
             ? (auth.confidence as AuthenticityConfidence)
             : 'low',
-          wordCount: Math.max(0, Math.round(Number(auth.wordCount ?? 0))),
+          wordCount: Math.max(0, Math.min(50000, Math.round(Number(auth.wordCount ?? 0)))),
           summary: auth.summary.trim().slice(0, 950),
           aiIndicators: asBoundedStrings(auth.aiIndicators, 6, 300),
           humanIndicators: asBoundedStrings(auth.humanIndicators, 6, 300),
@@ -214,28 +482,40 @@ export async function enrichReportWithGeminiAI(params: {
           source: 'gemini_ai',
         };
       }
+    } else {
+      if (response.status === 429) {
+        fallbackReason =
+          'Gemini AI rate limit or quota was reached. Showing deterministic rule-based assessment instead.';
+      } else if (response.status === 503) {
+        fallbackReason =
+          'Gemini AI service is not currently configured on the server. Showing deterministic rule-based assessment instead.';
+      }
+      console.warn(`AI analysis endpoint returned HTTP ${response.status}`);
     }
-  } catch {
-    // Graceful fallback below
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      fallbackReason =
+        'Gemini AI analysis timed out while reading this document. Showing deterministic rule-based assessment instead.';
+    }
+    console.warn('AI analysis request did not complete; using rule-based fallback.');
   } finally {
     clearTimeout(timer);
   }
 
   if (!aiAssessment) {
-    aiAssessment = unavailableFallback(
-      ruleBasedScore,
-      'Gemini AI analysis is temporarily unavailable right now. Showing deterministic rule-based assessment instead.'
-    );
+    aiAssessment = unavailableFallback(ruleBasedScore, fallbackReason);
   }
 
-  if (documentText && fileType && !authenticityAssessment) {
-    authenticityAssessment = analyzeDocumentAuthenticityLocally({
-      text: documentText,
-      fileType,
-      metadata,
-      companyName: baseReport.input.companyName,
-      recruiterDomain: baseReport.input.recruiterDomain,
-    });
+  if ((rawDocText || isImage) && effectiveFileType && !authenticityAssessment) {
+    authenticityAssessment = isImage
+      ? buildImageFallbackAuthenticity(effectiveFileType)
+      : analyzeDocumentAuthenticityLocally({
+          text: rawDocText,
+          fileType: effectiveFileType,
+          metadata: effectiveMetadata,
+          companyName: workingReport.input.companyName,
+          recruiterDomain: workingReport.input.recruiterDomain,
+        });
   }
 
   const finalScore = aiAssessment.combinedScore;
@@ -244,18 +524,21 @@ export async function enrichReportWithGeminiAI(params: {
   const mergedChecklist =
     aiAssessment.status === 'available' && aiAssessment.verificationSteps.length > 0
       ? Array.from(
-          new Set([...baseReport.verificationChecklist, ...aiAssessment.verificationSteps])
+          new Set([
+            ...workingReport.verificationChecklist,
+            ...aiAssessment.verificationSteps,
+          ])
         ).slice(0, 10)
-      : baseReport.verificationChecklist;
+      : workingReport.verificationChecklist;
 
   return {
-    ...baseReport,
+    ...workingReport,
     riskPercentage: finalScore,
     overallLevel: finalLevel,
     overallSummary:
       aiAssessment.status === 'available' && aiAssessment.summary
-        ? `${aiAssessment.summary} ${baseReport.overallSummary}`.slice(0, 1950)
-        : baseReport.overallSummary,
+        ? `${aiAssessment.summary} ${workingReport.overallSummary}`.slice(0, 1950)
+        : workingReport.overallSummary,
     verificationChecklist: mergedChecklist,
     aiAssessment,
     ...(authenticityAssessment ? { authenticityAssessment } : {}),

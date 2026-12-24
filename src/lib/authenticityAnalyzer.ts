@@ -3,6 +3,7 @@ import {
   AuthenticityConfidence,
   AuthenticityLikelihood,
   DocumentMetadata,
+  SupportedDocumentType,
 } from '../types';
 
 const MIN_WORDS_FOR_STYLE_ANALYSIS = 120;
@@ -104,7 +105,7 @@ export function getConfidenceLabel(confidence: AuthenticityConfidence): string {
  */
 export function analyzeDocumentAuthenticityLocally(params: {
   text: string;
-  fileType: 'pdf' | 'docx';
+  fileType: SupportedDocumentType;
   metadata?: DocumentMetadata;
   companyName?: string;
   recruiterDomain?: string;
@@ -353,7 +354,7 @@ export function analyzeDocumentAuthenticityLocally(params: {
     }
   } else {
     metadataObservations.push(
-      'PDF metadata is not applicable for .docx files; structural and writing-style checks were used.'
+      `PDF metadata is not applicable for .${params.fileType} files; structural and writing-style checks were used.`
     );
   }
 

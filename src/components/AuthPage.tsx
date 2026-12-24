@@ -131,9 +131,9 @@ export function AuthPage({ redirectTarget, onAuthenticated }: AuthPageProps) {
   return (
     <div className="scamern-hero-surface min-h-[calc(100vh-4rem)] flex items-center justify-center px-5 py-14">
       <div className="w-full max-w-md scamern-card overflow-hidden animate-fade-in">
-        <div className="bg-gradient-to-br from-[#4169A8] to-[#254778] text-[#FFFFFF] p-8">
+        <div className="relative bg-gradient-to-br from-[#4B74B5]/95 via-[#365C99]/95 to-[#254778]/95 text-[#FFFFFF] p-8 border-b border-[#FFFFFF]/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)]">
           <div className="flex items-center gap-2.5 mb-4">
-            <span className="w-9 h-9 rounded-lg bg-[#FFFFFF]/15 border border-[#FFFFFF]/25 flex items-center justify-center text-[#FFFFFF]">
+            <span className="w-9 h-9 rounded-xl bg-[#FFFFFF]/18 backdrop-blur-md border border-[#FFFFFF]/30 flex items-center justify-center text-[#FFFFFF] shadow-sm">
               <ShieldCheck className="w-5 h-5" />
             </span>
             <span className="font-display font-extrabold text-lg tracking-tight text-[#FFFFFF]">
@@ -149,7 +149,7 @@ export function AuthPage({ redirectTarget, onAuthenticated }: AuthPageProps) {
               : 'Sign in to check opportunities and access your private analysis history.'}
           </p>
 
-          <div className="mt-5 flex items-center gap-1 p-1 bg-[#FFFFFF]/15 border border-[#FFFFFF]/20 rounded-xl">
+          <div className="mt-5 flex items-center gap-1 p-1 bg-[#FFFFFF]/15 backdrop-blur-md border border-[#FFFFFF]/25 rounded-xl">
             <button
               type="button"
               onClick={() => {
@@ -158,9 +158,9 @@ export function AuthPage({ redirectTarget, onAuthenticated }: AuthPageProps) {
                 setPassword('');
                 setConfirmPassword('');
               }}
-              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-[#FFFFFF] text-[#172B4D] shadow-sm'
+                  ? 'bg-[#FFFFFF]/95 text-[#172B4D] shadow-sm'
                   : 'text-[#EAF2FF] hover:text-[#FFFFFF]'
               }`}
             >
@@ -174,9 +174,9 @@ export function AuthPage({ redirectTarget, onAuthenticated }: AuthPageProps) {
                 setPassword('');
                 setConfirmPassword('');
               }}
-              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                 mode === 'signup'
-                  ? 'bg-[#FFFFFF] text-[#172B4D] shadow-sm'
+                  ? 'bg-[#FFFFFF]/95 text-[#172B4D] shadow-sm'
                   : 'text-[#EAF2FF] hover:text-[#FFFFFF]'
               }`}
             >
@@ -185,11 +185,11 @@ export function AuthPage({ redirectTarget, onAuthenticated }: AuthPageProps) {
           </div>
         </div>
 
-        <div className="p-8 space-y-5 bg-[#F5F8FF]">
+        <div className="p-8 space-y-5 bg-[#FFFFFF]/55 backdrop-blur-md">
           {error && (
             <div
               role="alert"
-              className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#F5C7C7] text-xs text-[#9B1C1C] flex items-start gap-2.5 leading-relaxed"
+              className="p-3.5 rounded-xl bg-[#FEF2F2]/90 border border-[#F5C7C7] text-xs text-[#9B1C1C] flex items-start gap-2.5 leading-relaxed"
             >
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>

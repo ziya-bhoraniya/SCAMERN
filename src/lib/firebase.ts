@@ -36,12 +36,18 @@ export interface FirestoreErrorInfo {
 export class FirestoreOperationError extends Error {
   public readonly code: string;
   public readonly operationType: OperationType;
+  public readonly diagnosticSummary?: string;
 
-  constructor(code: string, operationType: OperationType) {
+  constructor(
+    code: string,
+    operationType: OperationType,
+    diagnosticSummary?: string
+  ) {
     super('Unable to complete the requested account operation.');
     this.name = 'FirestoreOperationError';
     this.code = code;
     this.operationType = operationType;
+    this.diagnosticSummary = diagnosticSummary;
   }
 }
 
@@ -64,11 +70,15 @@ function redactPath(path: string | null): string | null {
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
-  path: string | null
+  path: string | null,
+  options?: {
+    diagnostics?: Record<string, unknown>;
+    diagnosticSummary?: string;
+  }
 ): never {
   const safePath = redactPath(path);
   const code = extractSafeErrorCode(error);
-  const errInfo: FirestoreErrorInfo = {
+  const errInfo: FirestoreErrorInfo & { diagnostics?: Record<string, unknown> } = {
     error: error instanceof Error ? error.name : 'FirestoreError',
     code,
     authInfo: {
@@ -81,9 +91,14 @@ export function handleFirestoreError(
     },
     operationType,
     path: safePath,
+    ...(options?.diagnostics ? { diagnostics: options.diagnostics } : {}),
   };
   console.error('Firestore operation failed:', JSON.stringify(errInfo));
-  throw new FirestoreOperationError(code, operationType);
+  throw new FirestoreOperationError(
+    code,
+    operationType,
+    options?.diagnosticSummary
+  );
 }
 
 let connectionTested = false;

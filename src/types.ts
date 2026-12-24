@@ -12,6 +12,19 @@ export type OpportunityKind = 'internship' | 'job';
 
 export type CautionLevel = 'low_concern' | 'needs_review' | 'high_caution';
 
+export type SupportedDocumentType =
+  | 'pdf'
+  | 'doc'
+  | 'docx'
+  | 'txt'
+  | 'rtf'
+  | 'jpg'
+  | 'jpeg'
+  | 'png'
+  | 'webp';
+
+export type ImageDocumentType = 'jpg' | 'jpeg' | 'png' | 'webp';
+
 export interface SignalFinding {
   id: string;
   category:
@@ -118,6 +131,9 @@ export interface AnalysisReport {
   findings: SignalFinding[];
   verificationChecklist: string[];
   disclaimer: string;
+  fileName?: string;
+  fileFormat?: SupportedDocumentType;
+  fileSize?: number;
   aiAssessment?: AiAssessment;
   authenticityAssessment?: AuthenticityAssessment;
 }

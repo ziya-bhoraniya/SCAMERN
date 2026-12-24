@@ -5,7 +5,11 @@ import { AnalysisReport, OpportunityInput, OpportunityKind } from '../types';
 import { analyzeDirectOfferLetter, analyzeOpportunity } from '../lib/analyzer';
 import { deleteUserAnalysis, saveUserAnalysis } from '../lib/analysesService';
 import { auth, FirestoreOperationError } from '../lib/firebase';
-import { DocumentExtractionResult } from '../lib/documentExtractor';
+import {
+  DocumentExtractionResult,
+  getSourcePlatformForFormat,
+  isImageDocumentType,
+} from '../lib/documentExtractor';
 import { enrichReportWithGeminiAI } from '../lib/aiApiClient';
 import { OfferLetterUpload } from './OfferLetterUpload';
 import { ReportView } from './ReportView';
@@ -49,9 +53,22 @@ export function CheckerWorkspace({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const revokeDocPreview = (doc: DocumentExtractionResult | null) => {
+    if (doc?.imagePreviewUrl && typeof URL !== 'undefined') {
+      try {
+        URL.revokeObjectURL(doc.imagePreviewUrl);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  };
+
   useEffect(() => {
     setFormData(emptyInput(kind));
-    setUploadedDoc(null);
+    setUploadedDoc((prev) => {
+      revokeDocPreview(prev);
+      return null;
+    });
     setIsExtractingDoc(false);
     setCurrentReport(null);
     setErrorMessage(null);
@@ -59,6 +76,7 @@ export function CheckerWorkspace({
 
   const handleReset = () => {
     setFormData(emptyInput(kind));
+    revokeDocPreview(uploadedDoc);
     setUploadedDoc(null);
     setIsExtractingDoc(false);
     setCurrentReport(null);
@@ -94,7 +112,9 @@ export function CheckerWorkspace({
           break;
         case 'permission-denied':
           setErrorMessage(
-            'Permission was denied when saving this report. Please sign out, sign back in, and try again.'
+            error.diagnosticSummary
+              ? `Permission was denied when saving this report. Please sign out, sign back in, and try again. (${error.diagnosticSummary})`
+              : 'Permission was denied when saving this report. Please sign out, sign back in, and try again.'
           );
           break;
         case 'unavailable':
@@ -117,7 +137,7 @@ export function CheckerWorkspace({
 
   const handleDirectAnalyze = async () => {
     if (!uploadedDoc) {
-      setErrorMessage('Please upload a PDF or DOCX offer letter first.');
+      setErrorMessage('Please upload an offer letter document or image first.');
       return;
     }
 
@@ -125,17 +145,37 @@ export function CheckerWorkspace({
     setIsAnalyzing(true);
 
     try {
-      const baseReport = analyzeDirectOfferLetter(
-        uploadedDoc.extractedText,
-        kind,
-        user.uid,
-        uploadedDoc.fileType
-      );
+      const fileMeta = {
+        fileName: uploadedDoc.fileName,
+        fileFormat: uploadedDoc.fileType,
+        fileSize: uploadedDoc.fileSize,
+      };
+      const isImg = isImageDocumentType(uploadedDoc.fileType);
+      const baseReport = isImg
+        ? analyzeOpportunity(
+            {
+              ...emptyInput(kind),
+              companyName: 'Organization not stated',
+              roleTitle: 'Role not stated',
+              sourcePlatform: getSourcePlatformForFormat(uploadedDoc.fileType),
+              offerSummary:
+                'Uploaded offer letter image queued for Gemini AI multimodal text extraction and risk review.',
+            },
+            user.uid,
+            undefined,
+            fileMeta
+          )
+        : analyzeDirectOfferLetter(
+            uploadedDoc.extractedText,
+            kind,
+            user.uid,
+            uploadedDoc.fileType,
+            fileMeta
+          );
       const report = await enrichReportWithGeminiAI({
         baseReport,
-        documentText: uploadedDoc.extractedText,
-        fileType: uploadedDoc.fileType,
-        metadata: uploadedDoc.metadata,
+        docResult: uploadedDoc,
+        isDirectUpload: true,
       });
       const savedReport = await saveUserAnalysis(report);
       if (auth.currentUser?.uid !== user.uid) return;
@@ -160,16 +200,23 @@ export function CheckerWorkspace({
     setIsAnalyzing(true);
 
     try {
+      const fileMeta = uploadedDoc
+        ? {
+            fileName: uploadedDoc.fileName,
+            fileFormat: uploadedDoc.fileType,
+            fileSize: uploadedDoc.fileSize,
+          }
+        : undefined;
       const baseReport = analyzeOpportunity(
         { ...formData, kind },
         user.uid,
-        uploadedDoc?.extractedText
+        uploadedDoc && !uploadedDoc.isImage ? uploadedDoc.extractedText : undefined,
+        fileMeta
       );
       const report = await enrichReportWithGeminiAI({
         baseReport,
-        documentText: uploadedDoc?.extractedText,
-        fileType: uploadedDoc?.fileType,
-        metadata: uploadedDoc?.metadata,
+        docResult: uploadedDoc,
+        isDirectUpload: false,
       });
       const savedReport = await saveUserAnalysis(report);
       if (auth.currentUser?.uid !== user.uid) return;
@@ -184,7 +231,7 @@ export function CheckerWorkspace({
   };
 
   return (
-    <div className="bg-[#FFFFFF] min-h-[calc(100vh-4rem)] py-12 lg:py-16">
+    <div className="min-h-[calc(100vh-4rem)] py-12 lg:py-16">
       <div className="max-w-3xl mx-auto px-5 sm:px-8 space-y-8">
         <div className="text-center max-w-xl mx-auto">
           <p className="text-sm font-semibold text-[#4169A8] mb-2">
@@ -197,8 +244,8 @@ export function CheckerWorkspace({
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#4A5D7A] leading-relaxed">
             {mode === 'upload'
-              ? 'Upload your PDF or DOCX offer letter directly—no manual typing required. Your report is saved to your private history.'
-              : 'Enter your opportunity details below, with an optional offer letter upload. Your analysis is saved to your private account history.'}
+              ? 'Upload your offer letter document (PDF, DOC, DOCX, TXT, RTF) or screenshot (JPG, PNG, WEBP)—no manual typing required.'
+              : 'Enter your opportunity details below, with an optional offer letter document or image upload.'}
           </p>
         </div>
 
@@ -207,16 +254,18 @@ export function CheckerWorkspace({
             aria-live="polite"
             className="scamern-card p-12 text-center space-y-4"
           >
-            <div className="w-10 h-10 border-3 border-[#D6E3F8] border-t-[#4169A8] rounded-full animate-spin mx-auto" />
+            <div className="w-10 h-10 border-3 border-[#D6E3F8] border-t-[#254778] rounded-full animate-spin mx-auto" />
             <p className="font-display text-base font-semibold text-[#172B4D]">
-              Analysing and saving to your private history...
+              {uploadedDoc?.isImage
+                ? 'Reading image with Gemini AI and saving report...'
+                : 'Analysing and saving to your private history...'}
             </p>
           </div>
         ) : currentReport ? (
           <div className="space-y-4">
             <div
               role="status"
-              className="p-3.5 rounded-xl bg-[#ECFDF8] border border-[#B8E6DA] text-sm text-[#0F766E] flex items-center gap-2.5"
+              className="p-3.5 rounded-2xl bg-[#ECFDF8]/85 backdrop-blur-md border border-[#B8E6DA] text-sm text-[#0F766E] flex items-center gap-2.5 shadow-sm"
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Automatically saved to your private Analysis History.</span>
@@ -224,7 +273,7 @@ export function CheckerWorkspace({
             {errorMessage && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-[#FEF2F2] border border-[#F5C7C7] text-sm text-[#9B1C1C] flex items-start gap-2.5"
+                className="p-3.5 rounded-2xl bg-[#FEF2F2]/90 backdrop-blur-md border border-[#F5C7C7] text-sm text-[#9B1C1C] flex items-start gap-2.5"
               >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
@@ -245,7 +294,7 @@ export function CheckerWorkspace({
               <div
                 role="tablist"
                 aria-label="Analysis mode"
-                className="inline-flex items-center gap-1 p-1 bg-[#EAF2FF] border border-[#D6E3F8] rounded-xl"
+                className="scamern-segment inline-flex items-center gap-1 p-1 rounded-2xl"
               >
                 <button
                   type="button"
@@ -255,9 +304,9 @@ export function CheckerWorkspace({
                     setMode('upload');
                     setErrorMessage(null);
                   }}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'upload'
-                      ? 'bg-[#4169A8] text-[#FFFFFF] shadow-sm'
+                      ? 'bg-gradient-to-b from-[#4B74B5] to-[#254778] text-[#FFFFFF] shadow-[0_6px_14px_-6px_rgba(37,71,120,0.6),inset_0_1px_0_rgba(255,255,255,0.28)]'
                       : 'text-[#4A5D7A] hover:text-[#172B4D]'
                   }`}
                 >
@@ -272,9 +321,9 @@ export function CheckerWorkspace({
                     setMode('manual');
                     setErrorMessage(null);
                   }}
-                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'manual'
-                      ? 'bg-[#4169A8] text-[#FFFFFF] shadow-sm'
+                      ? 'bg-gradient-to-b from-[#4B74B5] to-[#254778] text-[#FFFFFF] shadow-[0_6px_14px_-6px_rgba(37,71,120,0.6),inset_0_1px_0_rgba(255,255,255,0.28)]'
                       : 'text-[#4A5D7A] hover:text-[#172B4D]'
                   }`}
                 >
@@ -350,7 +399,7 @@ export function CheckerWorkspace({
                     onExtractingChange={setIsExtractingDoc}
                     disabled={isAnalyzing}
                     optional
-                    description="attach your PDF or DOCX offer letter to combine document findings with the details entered below."
+                    description="attach your PDF, DOC, DOCX, TXT, RTF, or offer-letter image to combine findings with the details entered below."
                   />
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

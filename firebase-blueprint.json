@@ -124,6 +124,21 @@
           "format": "date-time",
           "description": "Server timestamp set via request.time upon creation."
         },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "description": "Optional sanitized original filename of the analyzed offer letter document or image."
+        },
+        "fileFormat": {
+          "type": "string",
+          "enum": ["pdf", "doc", "docx", "txt", "rtf", "jpg", "jpeg", "png", "webp"],
+          "description": "Optional validated file format of the uploaded offer letter."
+        },
+        "fileSize": {
+          "type": "number",
+          "description": "Optional uploaded file size in bytes (0 to 10485760)."
+        },
         "aiAssessment": {
           "type": "object",
           "description": "Optional Gemini AI fraud assessment summary blended with the deterministic rule-based score."

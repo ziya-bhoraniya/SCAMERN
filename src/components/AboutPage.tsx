@@ -27,8 +27,8 @@ const PRINCIPLES = [
 
 export function AboutPage({ onNavigate }: AboutPageProps) {
   return (
-    <div className="bg-[#FFFFFF]">
-      <section className="scamern-hero-surface border-b border-[#D6E3F8]">
+    <div>
+      <section className="scamern-hero-surface border-b border-[#FFFFFF]/70">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-22">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             <div className="lg:col-span-6 animate-fade-in">
@@ -70,7 +70,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
             const Icon = item.icon;
             return (
               <div key={item.title} className="scamern-card p-7">
-                <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#EAF2FF] to-[#FFFFFF] border border-[#D6E3F8] flex items-center justify-center text-[#4169A8] shadow-sm mb-5">
+                <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#FFFFFF]/90 to-[#EAF2FF]/80 border border-[#FFFFFF]/90 flex items-center justify-center text-[#254778] shadow-[0_0_0_1px_rgba(65,105,168,0.14),0_6px_14px_-6px_rgba(37,71,120,0.28)] mb-5">
                   <Icon className="w-5 h-5" />
                 </span>
                 <h2 className="font-display text-lg font-bold text-[#172B4D]">
@@ -85,7 +85,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         </div>
       </section>
 
-      <section className="bg-[#EAF2FF] border-t border-[#D6E3F8]">
+      <section className="bg-[#EAF2FF]/45 backdrop-blur-md border-t border-[#FFFFFF]/75">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <h2 className="font-display text-2xl font-bold text-[#172B4D]">

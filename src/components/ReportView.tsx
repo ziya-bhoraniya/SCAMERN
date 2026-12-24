@@ -181,7 +181,7 @@ export function ReportView({
 
   return (
     <div className="scamern-card overflow-hidden animate-fade-in">
-      <div className="px-6 sm:px-8 py-4 border-b border-[#D6E3F8] flex flex-wrap items-center justify-between gap-4 bg-[#EAF2FF]">
+      <div className="px-6 sm:px-8 py-4 border-b border-[#FFFFFF]/75 flex flex-wrap items-center justify-between gap-4 bg-[#EAF2FF]/65 backdrop-blur-md">
         <button
           type="button"
           onClick={onBack}
@@ -225,7 +225,7 @@ export function ReportView({
               type="button"
               disabled={deleting}
               onClick={() => setConfirmDelete((prev) => !prev)}
-              className="scamern-btn-secondary py-2 px-3.5 text-xs text-[#9B1C1C] border-[#F5C7C7] hover:bg-[#FEF2F2]"
+              className="scamern-btn-danger py-2 px-3.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Delete
@@ -286,7 +286,7 @@ export function ReportView({
         </div>
       )}
 
-      <div className="p-6 sm:p-10 space-y-10 bg-[#F5F8FF]">
+      <div className="p-6 sm:p-10 space-y-10 bg-[#FFFFFF]/40 backdrop-blur-sm">
         <div>
           <p className="text-xs text-[#5A6B86] font-mono tabular-nums mb-2">
             {report.id} ·{' '}
@@ -300,6 +300,22 @@ export function ReportView({
             {report.input.roleTitle}
             {report.input.compensation ? ` · ${report.input.compensation}` : ''}
           </p>
+          {report.fileName && (
+            <p className="mt-2 text-xs text-[#4169A8] inline-flex items-center gap-1.5 break-all">
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {report.fileName}
+                {report.fileFormat ? ` · ${report.fileFormat.toUpperCase()}` : ''}
+                {typeof report.fileSize === 'number' && report.fileSize > 0
+                  ? ` · ${
+                      report.fileSize >= 1024 * 1024
+                        ? `${(report.fileSize / (1024 * 1024)).toFixed(1)} MB`
+                        : `${Math.max(1, Math.round(report.fileSize / 1024))} KB`
+                    }`
+                  : ''}
+              </span>
+            </p>
+          )}
         </div>
 
         {/* SECTION A: Fraud Risk Assessment */}
@@ -378,7 +394,7 @@ export function ReportView({
           </div>
 
           {/* Gemini AI Analysis Card */}
-          <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] p-5 sm:p-6 space-y-4">
+          <div className="scamern-glass-subtle rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <Sparkles className="w-5 h-5 text-[#4169A8] shrink-0" />
@@ -511,7 +527,7 @@ export function ReportView({
             <p className="text-xs text-[#5A6B86] mb-4">
               Based on text extracted locally from your uploaded file. The original document was not stored.
             </p>
-            <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] px-5 sm:px-6 divide-y divide-[#E4ECFA]">
+            <div className="scamern-glass-subtle rounded-2xl px-5 sm:px-6 divide-y divide-[#D6E3F8]/70">
               {documentFindings.map((finding) => {
                 const fTier = getTierStyles(finding.level);
                 const FIcon = fTier.icon;
@@ -649,7 +665,7 @@ export function ReportView({
             })()}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+              <div className="scamern-glass-subtle rounded-xl p-4 space-y-2">
                 <h4 className="font-display text-sm font-bold text-[#172B4D]">
                   AI-Like Writing Indicators
                 </h4>
@@ -660,7 +676,7 @@ export function ReportView({
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+              <div className="scamern-glass-subtle rounded-xl p-4 space-y-2">
                 <h4 className="font-display text-sm font-bold text-[#172B4D]">
                   Human-Written Indicators
                 </h4>
@@ -671,7 +687,7 @@ export function ReportView({
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+              <div className="scamern-glass-subtle rounded-xl p-4 space-y-2">
                 <h4 className="font-display text-sm font-bold text-[#172B4D]">
                   Document Consistency Findings
                 </h4>
@@ -682,9 +698,9 @@ export function ReportView({
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[#D6E3F8] bg-[#FFFFFF] p-4 space-y-2">
+              <div className="scamern-glass-subtle rounded-xl p-4 space-y-2">
                 <h4 className="font-display text-sm font-bold text-[#172B4D]">
-                  PDF Metadata Observations
+                  Document Metadata Observations
                 </h4>
                 <ul className="space-y-1.5 text-xs text-[#4A5D7A] leading-relaxed list-disc pl-4">
                   {authResult.metadataObservations.map((item, idx) => (
@@ -728,7 +744,7 @@ export function ReportView({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[#D6E3F8] bg-[#FFFFFF] p-5 sm:p-6 space-y-3">
+          <div className="scamern-glass-subtle rounded-2xl p-5 sm:p-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-[#172B4D]">
                 Combined Findings Summary

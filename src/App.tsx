@@ -123,14 +123,17 @@ function AppShell() {
   // Prevent flicker on protected routes while verifying session
   if (!authReady && isProtectedRoute(activeRoute)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FFFFFF]">
-        <div className="w-9 h-9 border-3 border-[#D6E3F8] border-t-[#4169A8] rounded-full animate-spin" />
+      <div className="scamern-canvas flex items-center justify-center px-5">
+        <div className="scamern-card p-8 flex flex-col items-center gap-3">
+          <div className="w-9 h-9 border-3 border-[#D6E3F8] border-t-[#4169A8] rounded-full animate-spin" />
+          <p className="text-xs font-medium text-[#4A5D7A]">Checking session...</p>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FFFFFF] text-[#172B4D]">
+    <div className="scamern-canvas flex flex-col text-[#172B4D]">
       <Navbar
         activeRoute={activeRoute}
         onNavigate={handleNavigate}

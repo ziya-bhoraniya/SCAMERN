@@ -24,8 +24,8 @@ interface AnalysisHistoryPageProps {
 
 function isOfferLetterReport(report: AnalysisReport): boolean {
   return (
-    report.input.sourcePlatform === 'PDF Offer Letter' ||
-    report.input.sourcePlatform === 'DOCX Offer Letter' ||
+    Boolean(report.fileFormat) ||
+    report.input.sourcePlatform.toLowerCase().includes('offer letter') ||
     report.findings.some((f) => f.id.startsWith('pdf-') || f.id.startsWith('doc-'))
   );
 }
@@ -91,7 +91,7 @@ export function AnalysisHistoryPage({
   };
 
   return (
-    <div className="bg-[#FFFFFF] min-h-[calc(100vh-4rem)] py-12 lg:py-16">
+    <div className="min-h-[calc(100vh-4rem)] py-12 lg:py-16">
       <div className="max-w-4xl mx-auto px-5 sm:px-8 space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -107,7 +107,7 @@ export function AnalysisHistoryPage({
           </div>
 
           {!selectedReport && reports.length > 0 && (
-            <div className="inline-flex items-center gap-1 p-1 bg-[#EAF2FF] border border-[#D6E3F8] rounded-xl self-start sm:self-auto">
+            <div className="scamern-segment inline-flex items-center gap-1 p-1 rounded-2xl self-start sm:self-auto">
               {(
                 [
                   { value: 'all', label: 'All' },
@@ -120,9 +120,9 @@ export function AnalysisHistoryPage({
                   key={tab.value}
                   type="button"
                   onClick={() => setFilter(tab.value)}
-                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-3.5 py-1.5 text-xs font-semibold rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     filter === tab.value
-                      ? 'bg-[#4169A8] text-[#FFFFFF] shadow-sm'
+                      ? 'bg-gradient-to-b from-[#4B74B5] to-[#254778] text-[#FFFFFF] shadow-sm'
                       : 'text-[#4A5D7A] hover:text-[#172B4D]'
                   }`}
                 >
@@ -251,7 +251,9 @@ export function AnalysisHistoryPage({
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="font-medium text-[#4169A8]">
-                              Offer Letter
+                              {report.fileFormat
+                                ? `${report.fileFormat.toUpperCase()} Offer Letter`
+                                : 'Offer Letter'}
                             </span>
                           </>
                         )}
@@ -261,6 +263,7 @@ export function AnalysisHistoryPage({
                       </h2>
                       <p className="text-sm text-[#4A5D7A] truncate">
                         {report.input.roleTitle}
+                        {report.fileName ? ` · ${report.fileName}` : ''}
                       </p>
                     </div>
 

@@ -51,7 +51,7 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#D6E3F8] shadow-[0_1px_12px_-4px_rgba(23,43,77,0.08)]">
+    <header className="sticky top-0 z-40 scamern-glass-nav">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: SCAMERN Logo */}
         <button
@@ -126,16 +126,16 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
                 {profileOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-48 rounded-xl bg-[#FFFFFF] border border-[#D6E3F8] shadow-[0_14px_34px_-12px_rgba(23,43,77,0.18)] p-1.5 z-50 animate-fade-in"
+                    className="absolute right-0 mt-2.5 w-48 rounded-2xl scamern-glass-popover p-1.5 z-50 animate-fade-in"
                   >
-                    <div className="px-3 py-2 text-xs text-[#4A5D7A] border-b border-[#EAF2FF] mb-1">
+                    <div className="px-3 py-2 text-xs text-[#4A5D7A] border-b border-[#D6E3F8]/70 mb-1">
                       Signed in securely
                     </div>
                     <button
                       type="button"
                       role="menuitem"
                       onClick={() => handleSelect('history')}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#172B4D] rounded-lg hover:bg-[#EAF2FF] transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#172B4D] rounded-xl hover:bg-[#EAF2FF]/80 transition-colors cursor-pointer"
                     >
                       <History className="w-3.5 h-3.5 text-[#4169A8]" />
                       Analysis History
@@ -150,7 +150,7 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
                   setProfileOpen(false);
                   onLogout();
                 }}
-                className="scamern-btn-secondary py-2 px-3.5 text-xs gap-1.5 text-[#9B1C1C] border-[#F5C7C7] hover:bg-[#FEF2F2] hover:border-[#E5A3A3]"
+                className="scamern-btn-danger py-2 px-3.5"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 Logout
@@ -183,7 +183,7 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
       {mobileOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden px-5 py-4 space-y-1 bg-[#FFFFFF] border-t border-[#D6E3F8]"
+          className="lg:hidden px-5 py-4 space-y-1 scamern-glass-popover border-x-0 border-b-0 rounded-none"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeRoute === item.route;
@@ -192,10 +192,10 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
                 key={item.route}
                 type="button"
                 onClick={() => handleSelect(item.route)}
-                className={`w-full text-left px-3.5 py-3 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+                className={`w-full text-left px-3.5 py-3 text-sm font-medium rounded-xl transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#EAF2FF] text-[#254778] font-semibold'
-                    : 'text-[#4A5D7A] hover:bg-[#F5F8FF] hover:text-[#172B4D]'
+                    ? 'bg-[#EAF2FF]/90 text-[#254778] font-semibold shadow-sm'
+                    : 'text-[#4A5D7A] hover:bg-[#FFFFFF]/70 hover:text-[#172B4D]'
                 }`}
                 aria-current={isActive ? 'page' : undefined}
               >
@@ -203,7 +203,7 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
               </button>
             );
           })}
-          <div className="pt-3 mt-2 border-t border-[#D6E3F8]">
+          <div className="pt-3 mt-2 border-t border-[#D6E3F8]/70">
             {user ? (
               <button
                 type="button"
@@ -211,7 +211,7 @@ export function Navbar({ activeRoute, onNavigate, user, onLogout }: NavbarProps)
                   setMobileOpen(false);
                   onLogout();
                 }}
-                className="w-full scamern-btn-secondary py-2.5 text-[#9B1C1C] border-[#F5C7C7] hover:bg-[#FEF2F2]"
+                className="w-full scamern-btn-danger py-2.5 text-sm"
               >
                 <LogOut className="w-4 h-4" />
                 Logout

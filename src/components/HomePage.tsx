@@ -47,9 +47,9 @@ const STEPS = [
 
 export function HomePage({ onNavigate }: HomePageProps) {
   return (
-    <div className="bg-[#FFFFFF]">
-      {/* 1. Light White & Soft Blue 3D Hero Section */}
-      <section className="scamern-hero-surface border-b border-[#D6E3F8]">
+    <div>
+      {/* 1. Liquid-Glass Hero Section */}
+      <section className="scamern-hero-surface border-b border-[#FFFFFF]/70">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-14 items-center">
             <div className="lg:col-span-6 animate-fade-in">
@@ -119,7 +119,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
           <article className="scamern-card scamern-card-interactive overflow-hidden flex flex-col">
-            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EAF2FF] border-b border-[#D6E3F8]">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EAF2FF]/70 border-b border-[#FFFFFF]/80">
               <SafeImage
                 src={ASSETS.internshipMagnifier}
                 alt="3D magnifying glass inspecting a white internship document card"
@@ -149,7 +149,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </article>
 
           <article className="scamern-card scamern-card-interactive overflow-hidden flex flex-col">
-            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EAF2FF] border-b border-[#D6E3F8]">
+            <div className="aspect-[4/3] w-full overflow-hidden bg-[#EAF2FF]/70 border-b border-[#FFFFFF]/80">
               <SafeImage
                 src={ASSETS.jobDocument}
                 alt="3D layered job offer document folder with a navy checkmark shield"
@@ -180,8 +180,8 @@ export function HomePage({ onNavigate }: HomePageProps) {
         </div>
       </section>
 
-      {/* 3. How It Works on Soft Blue Band (#EAF2FF) */}
-      <section className="bg-[#EAF2FF] border-y border-[#D6E3F8]">
+      {/* 3. How It Works on Translucent Blue Glass Band */}
+      <section className="bg-[#EAF2FF]/45 backdrop-blur-md border-y border-[#FFFFFF]/75 shadow-[inset_0_1px_0_rgba(65,105,168,0.08)]">
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-20 lg:py-24">
           <div className="max-w-xl mb-14">
             <p className="text-sm font-semibold text-[#4169A8] mb-2">
@@ -192,16 +192,16 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-7">
             {STEPS.map((item) => {
               const Icon = item.icon;
               return (
                 <div
                   key={item.number}
-                  className="rounded-2xl bg-[#FFFFFF] border border-[#D6E3F8] p-6 shadow-[0_8px_24px_-14px_rgba(65,105,168,0.18)] flex flex-col"
+                  className="scamern-card p-6 flex flex-col"
                 >
                   <div className="flex items-center justify-between gap-3 mb-5">
-                    <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#EAF2FF] to-[#FFFFFF] border border-[#D6E3F8] flex items-center justify-center text-[#4169A8] shadow-sm shrink-0">
+                    <span className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#FFFFFF]/90 to-[#EAF2FF]/80 border border-[#FFFFFF]/90 flex items-center justify-center text-[#254778] shadow-[0_0_0_1px_rgba(65,105,168,0.14),0_6px_14px_-6px_rgba(37,71,120,0.28)] shrink-0">
                       <Icon className="w-5 h-5" />
                     </span>
                     <span className="font-mono text-xs font-semibold text-[#4169A8] tabular-nums">

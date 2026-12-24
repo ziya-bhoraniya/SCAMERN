@@ -10,7 +10,16 @@ import {
   extractOfferDetails,
   formatExtractedOfferSummary,
 } from './offerDetailsExtractor';
-import { SupportedDocumentType } from './documentExtractor';
+import {
+  getSourcePlatformForFormat,
+  SupportedDocumentType,
+} from './documentExtractor';
+
+export interface UploadedFileMeta {
+  fileName: string;
+  fileFormat: SupportedDocumentType;
+  fileSize: number;
+}
 
 const FREE_DOMAINS = [
   'gmail.com',
@@ -90,7 +99,8 @@ function generateReportId(): string {
 export function analyzeOpportunity(
   input: OpportunityInput,
   ownerId: string,
-  documentText?: string
+  documentText?: string,
+  fileMeta?: UploadedFileMeta
 ): AnalysisReport {
   const findings: SignalFinding[] = [];
   const lowerSummary = `${input.offerSummary} ${input.compensation}`.toLowerCase();
@@ -357,6 +367,8 @@ export function analyzeOpportunity(
     createdAtMs: now.getTime(),
     input: {
       ...input,
+      companyName: input.companyName.trim() || 'Organization not stated',
+      roleTitle: input.roleTitle.trim() || 'Role not stated',
       recruiterDomain: cleanDomain,
     },
     riskPercentage,
@@ -366,6 +378,13 @@ export function analyzeOpportunity(
     verificationChecklist,
     disclaimer:
       'This percentage is an estimated risk indicator based solely on the signals you entered—it is not a confirmed probability of fraud or proof that an opportunity is verified.',
+    ...(fileMeta
+      ? {
+          fileName: fileMeta.fileName,
+          fileFormat: fileMeta.fileFormat,
+          fileSize: fileMeta.fileSize,
+        }
+      : {}),
   };
 }
 
@@ -379,7 +398,8 @@ export function analyzeDirectOfferLetter(
   documentText: string,
   kind: OpportunityKind,
   ownerId: string,
-  fileType: SupportedDocumentType
+  fileType: SupportedDocumentType,
+  fileMeta?: UploadedFileMeta
 ): AnalysisReport {
   const details = extractOfferDetails(documentText, kind);
   const derivedInput: OpportunityInput = {
@@ -393,7 +413,7 @@ export function analyzeDirectOfferLetter(
     interviewProcess: details.interviewProcess,
     paymentMentioned: details.paymentMentioned,
     offerUrgency: details.offerUrgency,
-    sourcePlatform: fileType === 'docx' ? 'DOCX Offer Letter' : 'PDF Offer Letter',
+    sourcePlatform: getSourcePlatformForFormat(fileType),
     offerSummary: formatExtractedOfferSummary(details),
   };
 
@@ -520,5 +540,12 @@ export function analyzeDirectOfferLetter(
     verificationChecklist,
     disclaimer:
       'This percentage is an estimated risk indicator based automatically on extracted document text—it is not proof of fraud or confirmation that an offer is authentic.',
+    ...(fileMeta
+      ? {
+          fileName: fileMeta.fileName,
+          fileFormat: fileMeta.fileFormat,
+          fileSize: fileMeta.fileSize,
+        }
+      : {}),
   };
 }

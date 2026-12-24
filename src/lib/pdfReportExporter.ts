@@ -248,13 +248,18 @@ export async function generateReportPdfDoc(report: AnalysisReport) {
   y = 40;
 
   // 2. Opportunity Overview
-  const typeLabel =
-    report.input.sourcePlatform === 'PDF Offer Letter' ||
-    report.input.sourcePlatform === 'DOCX Offer Letter'
-      ? `${report.input.kind === 'internship' ? 'Internship' : 'Job'} Offer Letter (${report.input.sourcePlatform.split(' ')[0]})`
-      : report.input.kind === 'internship'
-      ? 'Internship Analysis'
-      : 'Job Offer Analysis';
+  const formatFromReport = report.fileFormat ? report.fileFormat.toUpperCase() : null;
+  const isOfferLetterSource =
+    Boolean(formatFromReport) ||
+    report.input.sourcePlatform.toLowerCase().includes('offer letter');
+  const formatToken =
+    formatFromReport ||
+    (isOfferLetterSource ? report.input.sourcePlatform.split(' ')[0].toUpperCase() : '');
+  const typeLabel = isOfferLetterSource
+    ? `${report.input.kind === 'internship' ? 'Internship' : 'Job'} Offer Letter${formatToken ? ` (${formatToken})` : ''}`
+    : report.input.kind === 'internship'
+    ? 'Internship Analysis'
+    : 'Job Offer Analysis';
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
@@ -280,7 +285,26 @@ export async function generateReportPdfDoc(report: AnalysisReport) {
     : sanitizePdfText(report.input.roleTitle);
   const roleLines = doc.splitTextToSize(roleText, contentWidth);
   doc.text(roleLines, marginX, y);
-  y += roleLines.length * 5 + 4;
+  y += roleLines.length * 5;
+
+  if (report.fileName) {
+    const sizeLabel =
+      typeof report.fileSize === 'number' && report.fileSize > 0
+        ? report.fileSize >= 1024 * 1024
+          ? `${(report.fileSize / (1024 * 1024)).toFixed(1)} MB`
+          : `${Math.max(1, Math.round(report.fileSize / 1024))} KB`
+        : '';
+    const fileLine = `Original file: ${sanitizePdfText(report.fileName)}${
+      formatToken ? ` (${formatToken}${sizeLabel ? `, ${sizeLabel}` : ''})` : ''
+    }`;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...COLORS.subtleText);
+    const fLines = doc.splitTextToSize(fileLine, contentWidth);
+    doc.text(fLines, marginX, y + 1);
+    y += fLines.length * 3.8 + 1.5;
+  }
+  y += 4;
 
   // 3. Overall Risk Score & Final Assessment Card
   const tier = getTierPalette(report.overallLevel);

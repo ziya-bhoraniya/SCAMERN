@@ -15,9 +15,9 @@ const LINKS: { route: PageRoute; label: string }[] = [
 
 export function Footer({ onNavigate }: FooterProps) {
   return (
-    <footer className="bg-[#F5F8FF] text-[#4A5D7A] border-t border-[#D6E3F8]">
+    <footer className="scamern-glass-footer text-[#4A5D7A]">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-[#D6E3F8]">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-[#D6E3F8]/70">
           <div className="md:col-span-5">
             <button
               type="button"
