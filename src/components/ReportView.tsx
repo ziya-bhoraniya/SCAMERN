@@ -26,6 +26,7 @@ import {
 } from '../lib/authenticityAnalyzer';
 import { parseStoredOfferDetails } from '../lib/offerDetailsExtractor';
 import { downloadReportPdf } from '../lib/pdfReportExporter';
+import { RiskAssessmentDisclaimer } from './RiskAssessmentDisclaimer';
 
 interface ReportViewProps {
   report: AnalysisReport;
@@ -393,6 +394,8 @@ export function ReportView({
             </p>
           </div>
 
+          <RiskAssessmentDisclaimer />
+
           {/* Gemini AI Analysis Card */}
           <div className="scamern-glass-subtle rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -663,6 +666,8 @@ export function ReportView({
                 </div>
               );
             })()}
+
+            <RiskAssessmentDisclaimer />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="scamern-glass-subtle rounded-xl p-4 space-y-2">
