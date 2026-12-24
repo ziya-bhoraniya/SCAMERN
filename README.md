@@ -1,5 +1,15 @@
 # SCAMERN – AI-Powered Job & Internship Fraud Detection Platform
 
+<p align="center">
+  <a href="https://scamern-759238882268.asia-southeast1.run.app">
+    <strong>🚀 LIVE DEMO — Try SCAMERN</strong>
+  </a>
+</p>
+
+<p align="center">
+  AI-Powered Job & Internship Fraud Detection Platform
+</p>
+
 > Evaluate internship offers, job offers, and PDF/DOCX offer letters with server-side **Gemini AI** analysis, transparent rule-based scoring, automatic PII redaction, private per-user Firestore history, and branded PDF report exports.
 
 `React 19` · `TypeScript` · `Vite 8` · `Tailwind CSS v4` · `Express 4` · `Gemini AI (@google/genai)` · `Firebase Auth & Firestore` · `PDF.js` · `Mammoth` · `jsPDF`
