@@ -157,7 +157,7 @@ export function OfferLetterUpload({
         </div>
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#254778] shrink-0">
           <ShieldCheck className="w-3.5 h-3.5 text-[#4169A8]" />
-          Signature verified
+          File format validated
         </span>
       </div>
 

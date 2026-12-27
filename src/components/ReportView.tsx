@@ -26,6 +26,7 @@ import {
 } from '../lib/authenticityAnalyzer';
 import { parseStoredOfferDetails } from '../lib/offerDetailsExtractor';
 import { downloadReportPdf } from '../lib/pdfReportExporter';
+import { AI_WRITING_NOTICE } from '../lib/aiWritingIndicator';
 import { RiskAssessmentDisclaimer } from './RiskAssessmentDisclaimer';
 
 interface ReportViewProps {
@@ -104,6 +105,8 @@ export function ReportView({
   const extractedRows = parseStoredOfferDetails(report.input.offerSummary);
   const ai = report.aiAssessment;
   const authResult = report.authenticityAssessment;
+  const aiWriting = report.aiWritingIndicator;
+  const isPdfReport = report.fileFormat === 'pdf';
 
   const toggleItem = (idx: number) => {
     setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -152,6 +155,14 @@ export function ReportView({
             '',
             `Document Authenticity: ${getAuthenticityLabel(authResult.likelihoodLevel)} (${getConfidenceLabel(authResult.confidence)})`,
             authResult.summary,
+          ]
+        : []),
+      ...(isPdfReport && aiWriting
+        ? [
+            '',
+            `AI-Writing Indicator: ${aiWriting.label}`,
+            ...(aiWriting.explanation ? [aiWriting.explanation] : []),
+            aiWriting.notice,
           ]
         : []),
       '',
@@ -395,6 +406,13 @@ export function ReportView({
           </div>
 
           <RiskAssessmentDisclaimer />
+
+          <p className="text-xs leading-relaxed text-[#5A6B86] px-1">
+            Potential warning signs are not proof of fraud. A lower-risk
+            estimate does not guarantee authenticity, and a higher-risk estimate
+            does not automatically mean an opportunity is fraudulent—consider
+            independently verifying important details before proceeding.
+          </p>
 
           {/* Gemini AI Analysis Card */}
           <div className="scamern-glass-subtle rounded-2xl p-5 sm:p-6 space-y-4">
@@ -727,6 +745,79 @@ export function ReportView({
                 </ul>
               </div>
             )}
+          </section>
+        )}
+
+        {/* Separate Experimental Feature: AI-Writing Indicator (PDF Offer Letters Only) */}
+        {isPdfReport && (
+          <section aria-labelledby="section-ai-writing-indicator" className="space-y-4">
+            <div className="flex items-center gap-2.5 border-b border-[#D6E3F8] pb-3">
+              <span className="w-8 h-8 rounded-lg bg-[#EAF2FF] border border-[#D6E3F8] flex items-center justify-center text-[#254778]">
+                <FileText className="w-4.5 h-4.5" />
+              </span>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#4169A8]">
+                  Experimental · Informational Only
+                </p>
+                <h3
+                  id="section-ai-writing-indicator"
+                  className="font-display text-lg sm:text-xl font-bold text-[#172B4D]"
+                >
+                  AI-Writing Indicator
+                </h3>
+              </div>
+            </div>
+
+            {(() => {
+              const badgeStyles =
+                aiWriting?.category === 'high'
+                  ? 'bg-[#FEF2F2] border-[#F5C7C7] text-[#9B1C1C]'
+                  : aiWriting?.category === 'moderate'
+                  ? 'bg-[#FFF8EB] border-[#F0D9AD] text-[#9A5B0A]'
+                  : aiWriting?.category === 'low'
+                  ? 'bg-[#ECFDF8] border-[#B8E6DA] text-[#0F766E]'
+                  : 'bg-[#F5F8FF] border-[#D6E3F8] text-[#254778]';
+
+              return (
+                <div className="scamern-glass-subtle rounded-2xl p-5 sm:p-6 space-y-4">
+                  {aiWriting ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs font-semibold text-[#4A5D7A]">
+                          Estimated AI-Writing Pattern Category
+                        </p>
+                        <span
+                          className={`inline-flex items-center px-3 py-1 rounded-lg border text-xs sm:text-sm font-bold ${badgeStyles}`}
+                        >
+                          {aiWriting.label}
+                        </span>
+                      </div>
+
+                      {aiWriting.explanation && (
+                        <p className="text-sm leading-relaxed text-[#172B4D]">
+                          {aiWriting.explanation}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-sm leading-relaxed text-[#4A5D7A]">
+                      This PDF report was loaded without cached extracted-text
+                      results. Because SCAMERN does not store uploaded PDF
+                      files for privacy, the experimental AI-Writing Indicator
+                      is generated when a PDF is uploaded and analysed.
+                    </p>
+                  )}
+
+                  <div
+                    role="note"
+                    aria-label="AI-writing indicator notice"
+                    className="rounded-xl border border-[#AFC6E9] bg-[#EAF2FF]/80 px-4 py-3 text-xs sm:text-[13px] leading-relaxed text-[#254778]"
+                  >
+                    {AI_WRITING_NOTICE}
+                  </div>
+                </div>
+              );
+            })()}
           </section>
         )}
 

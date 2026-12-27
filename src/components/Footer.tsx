@@ -35,9 +35,9 @@ export function Footer({ onNavigate }: FooterProps) {
               Verify Before You Apply.
             </p>
             <p className="mt-2.5 text-sm leading-relaxed text-[#4A5D7A] max-w-sm">
-              A clear, modern verification platform helping students and job
-              seekers review internships and job offers for potential warning
-              signs.
+              An AI-powered job and internship opportunity risk assessment
+              platform. SCAMERN analyses only submitted details and does not
+              independently verify employers or companies.
             </p>
           </div>
 

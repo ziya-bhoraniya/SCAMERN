@@ -582,6 +582,43 @@ export async function generateReportPdfDoc(report: AnalysisReport) {
     y += 4;
   }
 
+  // 5d. Experimental AI-Writing Indicator (PDF Offer Letters Only, separate from risk & authenticity)
+  if (report.fileFormat === 'pdf' && report.aiWritingIndicator) {
+    const aiw = report.aiWritingIndicator;
+    drawSectionHeading(
+      'AI-Writing Indicator (Experimental)',
+      `Estimated Category: ${aiw.label} | Informational Only`
+    );
+
+    const lines: string[] = [];
+    if (aiw.explanation) {
+      lines.push(sanitizePdfText(aiw.explanation));
+    }
+    lines.push(sanitizePdfText(aiw.notice));
+    const joined = lines.join('\n\n');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.3);
+    const wrapped = doc.splitTextToSize(joined, contentWidth - 10);
+    const bh = 9 + wrapped.length * 3.7;
+    ensureSpace(bh + 4);
+
+    doc.setFillColor(...COLORS.softBlue);
+    doc.setDrawColor(...COLORS.borderBlue);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(marginX, y, contentWidth, bh, 1.8, 1.8, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.6);
+    doc.setTextColor(...COLORS.navyAccent);
+    doc.text('AI-WRITING INDICATOR - INFORMATIONAL ONLY', marginX + 4, y + 4.8);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.3);
+    doc.setTextColor(...COLORS.navyText);
+    doc.text(wrapped, marginX + 4, y + 9);
+    y += bh + 6;
+  }
+
   // 6. Section C: Final Assessment & Recommended Verification Steps
   if (report.verificationChecklist.length > 0) {
     drawSectionHeading('Section C: Final Assessment & Verification Steps');

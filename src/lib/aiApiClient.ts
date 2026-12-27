@@ -483,19 +483,36 @@ export async function enrichReportWithGeminiAI(params: {
         };
       }
     } else {
-      if (response.status === 429) {
+      let errorCode: string | undefined;
+      try {
+        const errPayload = (await response.json()) as { error?: string };
+        if (typeof errPayload?.error === 'string') {
+          errorCode = errPayload.error;
+        }
+      } catch {
+        // Ignore non-JSON error bodies
+      }
+      if (response.status === 429 || errorCode === 'ai_quota_exceeded') {
         fallbackReason =
           'Gemini AI rate limit or quota was reached. Showing deterministic rule-based assessment instead.';
-      } else if (response.status === 503) {
+      } else if (errorCode === 'ai_not_configured') {
         fallbackReason =
           'Gemini AI service is not currently configured on the server. Showing deterministic rule-based assessment instead.';
+      } else if (
+        response.status === 503 ||
+        errorCode === 'ai_temporarily_unavailable'
+      ) {
+        fallbackReason =
+          'Gemini AI is temporarily experiencing high demand. Showing deterministic rule-based assessment instead.';
       }
-      console.warn(`AI analysis endpoint returned HTTP ${response.status}`);
+      console.warn(
+        `AI analysis endpoint returned HTTP ${response.status}${errorCode ? ` (${errorCode})` : ''}`
+      );
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       fallbackReason =
-        'Gemini AI analysis timed out while reading this document. Showing deterministic rule-based assessment instead.';
+        'Gemini AI analysis timed out before completing. Showing deterministic rule-based assessment instead.';
     }
     console.warn('AI analysis request did not complete; using rule-based fallback.');
   } finally {

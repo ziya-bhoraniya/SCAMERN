@@ -1,4 +1,4 @@
-import { ArrowRight, Eye, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Eye, Info, Lock, ShieldCheck } from 'lucide-react';
 import { ASSETS } from '../lib/assets';
 import { PageRoute } from '../types';
 import { SafeImage } from './SafeImage';
@@ -10,18 +10,18 @@ interface AboutPageProps {
 const PRINCIPLES = [
   {
     icon: Eye,
-    title: 'Clear Risk Indicators',
-    body: 'SCAMERN presents an estimated 0–100% risk indicator with plain labels—Lower Risk, Needs Caution, or High Risk—rather than claiming any employer is verified or fraudulent without evidence.',
+    title: 'Estimated Risk Indicators',
+    body: 'SCAMERN presents an estimated 0–100% risk indicator with plain labels—Lower Risk, Needs Caution, or High Risk—based solely on the details you submit. Warning signs are not proof of fraud, and a lower-risk result does not guarantee authenticity.',
   },
   {
     icon: Lock,
     title: 'Privacy First',
-    body: 'Your account keeps every analysis strictly private. No other user can access or delete reports saved under your profile.',
+    body: 'Your account keeps every saved report strictly private under owner-only access. Uploaded documents are not permanently stored, and no other user can view or delete reports saved under your profile.',
   },
   {
     icon: ShieldCheck,
-    title: 'Built for Applicants',
-    body: 'Designed for students, freshers, and job seekers who want a calm, fast way to spot warning signs before applying or accepting.',
+    title: 'Built for Informed Decisions',
+    body: 'Designed for students, freshers, and job seekers who want a calm, structured way to review internship and job details before deciding what to independently verify or whether to proceed.',
   },
 ] as const;
 
@@ -42,9 +42,15 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
                 Verify Before You Apply.
               </h1>
               <p className="mt-5 text-base sm:text-lg leading-relaxed text-[#4A5D7A]">
-                SCAMERN helps students, freshers, and job seekers review
-                internships and job offers systematically before sharing their
-                time, trust, or funds.
+                SCAMERN is an AI-assisted opportunity risk assessment platform
+                that helps students and job seekers review job and internship
+                details for potential warning signs before deciding whether to
+                proceed.
+              </p>
+              <p className="mt-4 text-sm sm:text-base leading-relaxed text-[#4A5D7A]">
+                SCAMERN analyses only the information submitted by users. It
+                does not independently verify employers, authenticate companies,
+                or confirm whether an opportunity is genuine or fraudulent.
               </p>
             </div>
 
@@ -54,7 +60,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
                   <SafeImage
                     src={ASSETS.aboutSecurity}
                     alt="3D interlocking frosted glass cubes surrounding a light navy padlock"
-                    fallbackLabel="SCAMERN Security Concept"
+                    fallbackLabel="SCAMERN Privacy Concept"
                     className="w-full h-full object-cover"
                   />
                 </div>
@@ -64,7 +70,37 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         </div>
       </section>
 
-      <section className="max-w-6xl mx-auto px-5 sm:px-8 py-20">
+      <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-14">
+        <aside
+          role="note"
+          aria-label="Scope of Assessment"
+          className="rounded-2xl border border-[#AFC6E9] bg-[#EAF2FF]/90 backdrop-blur-sm px-5 py-4 sm:px-6 sm:py-5 shadow-[0_4px_16px_rgba(37,71,120,0.08)]"
+        >
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#254778] text-[#FFFFFF] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(23,43,77,0.18)]"
+            >
+              <Info className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 space-y-1.5">
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#172B4D] tracking-tight">
+                What SCAMERN Does — and Does Not Do
+              </h2>
+              <p className="text-sm sm:text-[15px] leading-relaxed text-[#254778]">
+                SCAMERN reviews the details and offer-letter text you submit to
+                highlight potential warning signs using AI-assisted analysis and
+                rule-based checks. It does not independently verify employers,
+                confirm company registrations, or guarantee legitimacy. Always
+                verify important details independently before applying, signing,
+                or sharing personal information.
+              </p>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <section className="max-w-6xl mx-auto px-5 sm:px-8 py-14 pb-20">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {PRINCIPLES.map((item) => {
             const Icon = item.icon;
@@ -89,10 +125,11 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
         <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <h2 className="font-display text-2xl font-bold text-[#172B4D]">
-              Ready to review an offer?
+              Have an Opportunity You Want to Review?
             </h2>
             <p className="mt-2 text-sm text-[#4A5D7A]">
-              Start with either the Internship Checker or Job Offer Checker.
+              Choose either the Internship Opportunity Checker or Job
+              Opportunity Checker to review submitted details.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -101,7 +138,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
               onClick={() => onNavigate('internship-checker')}
               className="scamern-btn-primary"
             >
-              Internship Checker
+              Review Internship Details
               <ArrowRight className="w-4 h-4" />
             </button>
             <button
@@ -109,7 +146,7 @@ export function AboutPage({ onNavigate }: AboutPageProps) {
               onClick={() => onNavigate('job-checker')}
               className="scamern-btn-primary"
             >
-              Job Offer Checker
+              Review Job Details
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

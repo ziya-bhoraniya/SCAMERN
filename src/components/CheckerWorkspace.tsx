@@ -11,6 +11,11 @@ import {
   isImageDocumentType,
 } from '../lib/documentExtractor';
 import { enrichReportWithGeminiAI } from '../lib/aiApiClient';
+import {
+  analyzePdfAiWritingIndicator,
+  removeAiWritingIndicatorCache,
+  saveAiWritingIndicatorCache,
+} from '../lib/aiWritingIndicator';
 import { OfferLetterUpload } from './OfferLetterUpload';
 import { ReportView } from './ReportView';
 
@@ -88,6 +93,7 @@ export function CheckerWorkspace({
     setErrorMessage(null);
     try {
       await deleteUserAnalysis(id);
+      removeAiWritingIndicatorCache(user.uid, id);
       onReportDeleted(id);
       handleReset();
     } catch {
@@ -179,8 +185,18 @@ export function CheckerWorkspace({
       });
       const savedReport = await saveUserAnalysis(report);
       if (auth.currentUser?.uid !== user.uid) return;
-      onReportSaved(savedReport);
-      setCurrentReport(savedReport);
+      const reportWithIndicator =
+        uploadedDoc.fileType === 'pdf'
+          ? (() => {
+              const indicator = analyzePdfAiWritingIndicator(
+                uploadedDoc.extractedText
+              );
+              saveAiWritingIndicatorCache(user.uid, savedReport.id, indicator);
+              return { ...savedReport, aiWritingIndicator: indicator };
+            })()
+          : savedReport;
+      onReportSaved(reportWithIndicator);
+      setCurrentReport(reportWithIndicator);
     } catch (error) {
       if (auth.currentUser?.uid !== user.uid) return;
       handleAnalysisError(error);
@@ -220,8 +236,18 @@ export function CheckerWorkspace({
       });
       const savedReport = await saveUserAnalysis(report);
       if (auth.currentUser?.uid !== user.uid) return;
-      onReportSaved(savedReport);
-      setCurrentReport(savedReport);
+      const reportWithIndicator =
+        uploadedDoc?.fileType === 'pdf'
+          ? (() => {
+              const indicator = analyzePdfAiWritingIndicator(
+                uploadedDoc.extractedText
+              );
+              saveAiWritingIndicatorCache(user.uid, savedReport.id, indicator);
+              return { ...savedReport, aiWritingIndicator: indicator };
+            })()
+          : savedReport;
+      onReportSaved(reportWithIndicator);
+      setCurrentReport(reportWithIndicator);
     } catch (error) {
       if (auth.currentUser?.uid !== user.uid) return;
       handleAnalysisError(error);
@@ -235,17 +261,19 @@ export function CheckerWorkspace({
       <div className="max-w-3xl mx-auto px-5 sm:px-8 space-y-8">
         <div className="text-center max-w-xl mx-auto">
           <p className="text-sm font-semibold text-[#4169A8] mb-2">
-            {kind === 'internship' ? 'Internship Checker' : 'Job Offer Checker'}
+            {kind === 'internship'
+              ? 'Internship Opportunity Checker'
+              : 'Job Opportunity Checker'}
           </p>
           <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#172B4D] tracking-tight">
             {kind === 'internship'
-              ? 'Check an internship offer'
-              : 'Check a job offer'}
+              ? 'Review internship details'
+              : 'Review job offer details'}
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#4A5D7A] leading-relaxed">
             {mode === 'upload'
-              ? 'Upload your offer letter document (PDF, DOC, DOCX, TXT, RTF) or screenshot (JPG, PNG, WEBP)—no manual typing required.'
-              : 'Enter your opportunity details below, with an optional offer letter document or image upload.'}
+              ? 'Upload your offer letter document (PDF, DOC, DOCX, TXT, RTF) or screenshot (JPG, PNG, WEBP) to review submitted details for potential warning signs.'
+              : 'Enter the available details of your opportunity below, with an optional offer letter document or image upload.'}
           </p>
         </div>
 

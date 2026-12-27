@@ -12,6 +12,10 @@ import { getLevelLabel } from '../lib/analyzer';
 import { deleteUserAnalysis } from '../lib/analysesService';
 import { auth } from '../lib/firebase';
 import { downloadReportPdf } from '../lib/pdfReportExporter';
+import {
+  loadAiWritingIndicatorCache,
+  removeAiWritingIndicatorCache,
+} from '../lib/aiWritingIndicator';
 import { ReportView } from './ReportView';
 
 interface AnalysisHistoryPageProps {
@@ -45,10 +49,14 @@ export function AnalysisHistoryPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [deletedNotice, setDeletedNotice] = useState<string | null>(null);
 
-  const selectedReport = useMemo(
-    () => reports.find((r) => r.id === selectedId) ?? null,
-    [reports, selectedId]
-  );
+  const selectedReport = useMemo(() => {
+    const found = reports.find((r) => r.id === selectedId) ?? null;
+    if (!found || found.fileFormat !== 'pdf' || found.aiWritingIndicator) {
+      return found;
+    }
+    const cached = loadAiWritingIndicatorCache(found.ownerId, found.id);
+    return cached ? { ...found, aiWritingIndicator: cached } : found;
+  }, [reports, selectedId]);
 
   const filtered = useMemo(() => {
     if (filter === 'all') return reports;
@@ -76,6 +84,9 @@ export function AnalysisHistoryPage({
     try {
       await deleteUserAnalysis(id);
       if (auth.currentUser?.uid !== activeUid) return;
+      if (activeUid) {
+        removeAiWritingIndicatorCache(activeUid, id);
+      }
       onReportDeleted(id);
       setConfirmDeleteId(null);
       if (selectedId === id) setSelectedId(null);
@@ -99,10 +110,11 @@ export function AnalysisHistoryPage({
               Private Analysis History
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-[#172B4D] tracking-tight">
-              Your checked opportunities
+              Your reviewed opportunities
             </h1>
             <p className="mt-2 text-sm sm:text-base text-[#4A5D7A]">
-              Only you can view or delete reports saved to your account.
+              Only you can view or delete opportunity risk assessments saved to
+              your account.
             </p>
           </div>
 
@@ -178,7 +190,7 @@ export function AnalysisHistoryPage({
         ) : reports.length === 0 ? (
           <div className="scamern-card p-12 text-center space-y-5">
             <p className="text-base font-medium text-[#172B4D]">
-              No analysis yet. Your checked opportunities will appear here.
+              No analysis yet. Your reviewed opportunities will appear here.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
@@ -186,7 +198,7 @@ export function AnalysisHistoryPage({
                 onClick={() => onNavigate('internship-checker')}
                 className="scamern-btn-primary"
               >
-                Open Internship Checker
+                Review Internship Details
                 <ArrowRight className="w-4 h-4" />
               </button>
               <button
@@ -194,7 +206,7 @@ export function AnalysisHistoryPage({
                 onClick={() => onNavigate('job-checker')}
                 className="scamern-btn-primary"
               >
-                Open Job Offer Checker
+                Review Job Details
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>

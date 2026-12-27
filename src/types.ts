@@ -119,6 +119,19 @@ export interface AuthenticityAssessment {
   source: 'gemini_ai' | 'local_fallback';
 }
 
+export type AiWritingCategory =
+  | 'low'
+  | 'moderate'
+  | 'high'
+  | 'insufficient_text';
+
+export interface AiWritingIndicatorResult {
+  category: AiWritingCategory;
+  label: 'Low' | 'Moderate' | 'High' | 'Insufficient Text for Assessment';
+  explanation: string | null;
+  notice: string;
+}
+
 export interface AnalysisReport {
   id: string;
   ownerId: string;
@@ -136,4 +149,6 @@ export interface AnalysisReport {
   fileSize?: number;
   aiAssessment?: AiAssessment;
   authenticityAssessment?: AuthenticityAssessment;
+  /** Client-only experimental indicator for PDF offer letters (not written to Firestore). */
+  aiWritingIndicator?: AiWritingIndicatorResult;
 }

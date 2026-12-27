@@ -316,17 +316,17 @@ export function analyzeOpportunity(
   const overallLevel = levelFromPercentage(riskPercentage);
 
   let overallSummary = hasDocument
-    ? 'Combining your form entries with the uploaded offer letter, fewer common warning signs appeared. Continue with routine independent verification before signing or sharing personal information.'
-    : 'Fewer common warning signs appeared in the submitted details. Continue with routine independent verification before signing or sharing personal information.';
+    ? 'Combining your form entries with the uploaded offer letter, fewer common warning signs were identified in the submitted details. A lower-risk estimate does not guarantee authenticity—consider independently verifying key details before proceeding.'
+    : 'Fewer common warning signs were identified in the submitted details. A lower-risk estimate does not guarantee authenticity—consider independently verifying key details before proceeding.';
 
   if (overallLevel === 'high_caution') {
     overallSummary = hasDocument
-      ? 'Combining your form entries with the uploaded offer letter, multiple notable warning signs appear. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.'
-      : 'Multiple notable warning signs appear in the entered details. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.';
+      ? 'Combining your form entries with the uploaded offer letter, multiple potential warning signs were identified. This is an estimate based on submitted details and does not automatically mean the opportunity is fraudulent—pause and consider independently verifying through official channels.'
+      : 'Multiple potential warning signs were identified in the submitted details. This is an estimate based on submitted details and does not automatically mean the opportunity is fraudulent—pause and consider independently verifying through official channels.';
   } else if (overallLevel === 'needs_review') {
     overallSummary = hasDocument
-      ? 'Combining your form entries with the uploaded offer letter, several details warrant closer review before proceeding. Confirm the recruiter domain, organization identity, and written offer terms using the steps below.'
-      : 'Several details warrant closer review before proceeding. Confirm the recruiter domain, organization identity, and written offer terms using the steps below.';
+      ? 'Combining your form entries with the uploaded offer letter, some details may require further verification before proceeding. Consider independently confirming the recruiter domain, organization details, and written terms using the steps below.'
+      : 'Some details in your submission may require further verification before proceeding. Consider independently confirming the recruiter domain, organization details, and written terms using the steps below.';
   }
 
   const baseChecklist =
@@ -489,15 +489,15 @@ export function analyzeDirectOfferLetter(
   const overallLevel = levelFromPercentage(riskPercentage);
 
   let overallSummary =
-    'Automatic review of your uploaded offer letter found fewer common warning signs. Continue with routine independent verification before signing or sharing personal information.';
+    'Fewer common warning signs were identified in the submitted offer letter. A lower-risk estimate does not guarantee authenticity—consider independently verifying key details before proceeding.';
   if (overallLevel === 'high_caution') {
     overallSummary =
-      'Automatic review of your uploaded offer letter detected multiple notable warning signs. Pause before paying fees, signing agreements, or sharing sensitive information, and verify independently through official channels.';
+      'Multiple potential warning signs were identified in the submitted offer letter. This is an estimate and does not automatically mean the opportunity is fraudulent—pause and consider independently verifying through official channels.';
   } else if (overallLevel === 'needs_review') {
     overallSummary =
       details.missingFields.length > 0
-        ? `Automatic review identified details that warrant closer verification, including ${details.missingFields.length} missing field${details.missingFields.length === 1 ? '' : 's'} not found in the document.`
-        : 'Automatic review of your uploaded offer letter flagged several items that warrant closer verification before proceeding.';
+        ? `Some details may require further verification, including ${details.missingFields.length} missing field${details.missingFields.length === 1 ? '' : 's'} not found in the submitted document.`
+        : 'Some details in the submitted offer letter may require further verification before proceeding.';
   }
 
   const baseChecklist =

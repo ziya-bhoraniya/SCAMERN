@@ -239,12 +239,12 @@ export function analyzeOfferDocument(
       category: 'Offer Letter Terms',
       title: 'Document references sensitive personal or banking details',
       level: 'high_caution',
-      observation: `The PDF mentions: ${summaryList}. Collecting financial or government ID information directly through an unverified offer letter increases identity-theft risk.`,
+      observation: `The PDF mentions: ${summaryList}. Collecting financial or government ID information directly through an offer letter can increase identity-theft risk.`,
       recommendedAction:
-        'Wait to share bank, tax, or ID documents until you have verified the employer and received access to an official onboarding portal.',
+        'Wait to share bank, tax, or ID documents until you have independently confirmed the employer and received access to an official onboarding portal.',
     });
     verificationSteps.push(
-      'Avoid sending banking, tax, card, or ID scans until employer authenticity is independently verified.'
+      'Avoid sending banking, tax, card, or ID scans until you have independently confirmed the employer through official channels.'
     );
   }
 
@@ -331,7 +331,7 @@ export function analyzeOfferDocument(
         category: 'Offer Letter Terms',
         title: `Missing information in document (${missingCount} field${missingCount === 1 ? '' : 's'})`,
         level: 'needs_review',
-        observation: `The uploaded offer letter did not clearly state: ${missingFields.join(', ')}. Genuine offer letters typically include these standard details so candidates can verify the employer and terms.`,
+        observation: `The uploaded offer letter did not clearly state: ${missingFields.join(', ')}. Standard offer letters typically include these details so candidates can review the organization and terms.`,
         recommendedAction:
           'Ask the sender for an official, complete written offer on company letterhead containing the missing information before signing or sharing documents.',
       });

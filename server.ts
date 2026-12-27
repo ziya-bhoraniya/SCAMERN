@@ -13,10 +13,25 @@ const PORT =
     ? parsedPort
     : 3000;
 
-const MODEL_ID = 'gemini-helium';
-const FALLBACK_MODEL_ID = 'gemini-3.5-flash-lite';
-const MODEL_CANDIDATES = [MODEL_ID, FALLBACK_MODEL_ID] as const;
-const DAILY_QUOTA_COOLDOWN_MS = 30 * 60 * 1000; // 30 min cooldown before re-probing primary model
+interface ModelCandidate {
+  id: string;
+  thinkingLevel: 'minimal' | 'low';
+  textTimeoutMs: number;
+}
+
+const MODEL_CANDIDATES: readonly ModelCandidate[] = [
+  { id: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', textTimeoutMs: 10000 },
+  { id: 'gemini-4-hydrogen', thinkingLevel: 'low', textTimeoutMs: 16000 },
+  { id: 'gemini-helium', thinkingLevel: 'minimal', textTimeoutMs: 16000 },
+];
+const MODEL_ID = MODEL_CANDIDATES[0].id;
+const FALLBACK_MODEL_ID = MODEL_CANDIDATES[1].id;
+const DAILY_QUOTA_COOLDOWN_MS = 30 * 60 * 1000; // 30 min cooldown on daily 429 limit
+const TRANSIENT_COOLDOWN_MS = 90 * 1000; // 90s cooldown on 503 / timeout / short 429
+const IMAGE_ATTEMPT_TIMEOUT_MS = 20000;
+const TEXT_TOTAL_BUDGET_MS = 36000;
+const IMAGE_TOTAL_BUDGET_MS = 48000;
+const RETRY_BACKOFF_MS = 700;
 const modelCooldownUntil = new Map<string, number>();
 const MAX_DOC_BYTES = 10 * 1024 * 1024; // 10 MB for documents
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024; // 6 MB for images
@@ -355,6 +370,15 @@ function getErrorStatus(err: unknown): number | null {
   return null;
 }
 
+function isTimeoutError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    err.name === 'AbortError' ||
+    err.name === 'TimeoutError' ||
+    /timeout|timed out|aborted/i.test(err.message)
+  );
+}
+
 function isDailyQuotaError(err: unknown): boolean {
   const status = getErrorStatus(err);
   if (status !== 429) return false;
@@ -362,34 +386,58 @@ function isDailyQuotaError(err: unknown): boolean {
   return /per day|daily|requests per day/i.test(msg);
 }
 
+function isOverloadError(err: unknown): boolean {
+  const status = getErrorStatus(err);
+  return status === 503 || status === 504 || isTimeoutError(err);
+}
+
 function shouldFailoverToNextModel(err: unknown): boolean {
   const status = getErrorStatus(err);
   if (status !== null) {
-    return status === 429 || status >= 500;
+    return status === 429 || status >= 500 || status === 404;
   }
   if (err instanceof Error) {
-    return /timeout|network|fetch|econnreset|socket|temporar|rate.?limit|quota/i.test(
+    return /timeout|timed out|abort|network|fetch|econnreset|socket|temporar|rate.?limit|quota|high demand/i.test(
       err.message
     );
   }
   return false;
 }
 
-function getOrderedModelCandidates(): string[] {
+function getOrderedModelCandidates(): ModelCandidate[] {
   const now = Date.now();
-  const ready = MODEL_CANDIDATES.filter((m) => (modelCooldownUntil.get(m) ?? 0) <= now);
-  return ready.length > 0 ? [...ready] : [...MODEL_CANDIDATES];
+  const ready = MODEL_CANDIDATES.filter((m) => (modelCooldownUntil.get(m.id) ?? 0) <= now);
+  if (ready.length > 0) {
+    const cooling = MODEL_CANDIDATES.filter(
+      (m) => (modelCooldownUntil.get(m.id) ?? 0) > now
+    );
+    return [...ready, ...cooling];
+  }
+  return [...MODEL_CANDIDATES];
 }
 
-function isTransientGeminiError(err: unknown): boolean {
-  const status = getErrorStatus(err);
-  if (status !== null) {
-    return status >= 500;
-  }
-  if (err instanceof Error) {
-    return /timeout|network|fetch|econnreset|socket|temporar/i.test(err.message);
-  }
-  return false;
+function withAttemptTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  modelId: string
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const timeoutErr = new Error(`Gemini model ${modelId} timed out after ${timeoutMs}ms`);
+      timeoutErr.name = 'TimeoutError';
+      reject(timeoutErr);
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 function parseJsonObjectSafely(raw: string): Record<string, unknown> {
@@ -432,6 +480,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
     configured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     model: MODEL_ID,
     fallbackModel: FALLBACK_MODEL_ID,
+    fallbackModels: MODEL_CANDIDATES.slice(1).map((m) => m.id),
     supportedFormats: Array.from([...DOC_FORMATS, ...IMAGE_FORMATS]),
   });
 });
@@ -740,15 +789,22 @@ app.post('/api/ai/analyze', async (req: Request, res: Response) => {
       includeImage: Boolean(validatedImageBuffer),
     });
 
-    const createInteraction = (modelId: string) =>
-      ai.interactions.create(
+    const isImageRequest = Boolean(validatedImageBuffer);
+    const totalBudgetMs = isImageRequest
+      ? IMAGE_TOTAL_BUDGET_MS
+      : TEXT_TOTAL_BUDGET_MS;
+    const deadlineMs = Date.now() + totalBudgetMs;
+
+    const createInteraction = async (candidate: ModelCandidate, timeoutMs: number) => {
+      const controller = new AbortController();
+      const callPromise = ai.interactions.create(
         {
-          model: modelId,
+          model: candidate.id,
           system_instruction: SYSTEM_INSTRUCTION,
           input: interactionInput,
           store: false,
           generation_config: {
-            thinking_level: 'minimal',
+            thinking_level: candidate.thinkingLevel,
           },
           response_format: {
             type: 'text',
@@ -756,42 +812,98 @@ app.post('/api/ai/analyze', async (req: Request, res: Response) => {
             schema: responseSchema,
           },
         },
-        { maxRetries: 0 }
+        { maxRetries: 0, timeout_ms: timeoutMs, signal: controller.signal }
       );
+      try {
+        return await withAttemptTimeout(callPromise, timeoutMs, candidate.id);
+      } catch (err) {
+        if (isTimeoutError(err)) {
+          controller.abort();
+        }
+        throw err;
+      }
+    };
 
     const candidates = getOrderedModelCandidates();
     let interaction = null;
     let lastError: unknown = null;
+    let bestRetryCandidate: { candidate: ModelCandidate; wasFastFailure: boolean } | null =
+      null;
 
     for (let i = 0; i < candidates.length; i++) {
-      const modelId = candidates[i];
-      activeModel = modelId;
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs < 2500) break;
+
+      const candidate = candidates[i];
+      const baseTimeoutMs = isImageRequest
+        ? IMAGE_ATTEMPT_TIMEOUT_MS
+        : candidate.textTimeoutMs;
+      const attemptTimeoutMs = Math.min(baseTimeoutMs, remainingMs - 500);
+      activeModel = candidate.id;
+      const attemptStart = Date.now();
       try {
-        interaction = await createInteraction(modelId);
-        modelCooldownUntil.delete(modelId);
+        interaction = await createInteraction(candidate, attemptTimeoutMs);
+        modelCooldownUntil.delete(candidate.id);
         break;
       } catch (err) {
         lastError = err;
         const status = getErrorStatus(err);
+        const elapsedMs = Date.now() - attemptStart;
+        const timedOut = isTimeoutError(err);
         if (isDailyQuotaError(err)) {
-          modelCooldownUntil.set(modelId, Date.now() + DAILY_QUOTA_COOLDOWN_MS);
+          modelCooldownUntil.set(
+            candidate.id,
+            Date.now() + DAILY_QUOTA_COOLDOWN_MS
+          );
+        } else if (isOverloadError(err) || status === 429) {
+          modelCooldownUntil.set(
+            candidate.id,
+            Date.now() + TRANSIENT_COOLDOWN_MS
+          );
+          const wasFastFailure = !timedOut && elapsedMs < 5000;
+          if (
+            !bestRetryCandidate ||
+            (wasFastFailure && !bestRetryCandidate.wasFastFailure)
+          ) {
+            bestRetryCandidate = { candidate, wasFastFailure };
+          }
         }
         const hasFallback = i + 1 < candidates.length;
         if (hasFallback && shouldFailoverToNextModel(err)) {
           console.warn(
-            `Gemini model ${modelId} unavailable (status=${status ?? 'network'}); failing over to ${candidates[i + 1]}`
+            `Gemini model ${candidate.id} unavailable (status=${status ?? 'timeout/network'}, elapsed=${elapsedMs}ms); failing over to ${candidates[i + 1].id}`
           );
           continue;
         }
-        if (isTransientGeminiError(err)) {
-          console.warn(
-            `Gemini transient failure (model=${modelId} status=${status ?? 'network'}); retrying once...`
-          );
-          await new Promise((resolve) => setTimeout(resolve, 650));
-          interaction = await createInteraction(modelId);
-          break;
+        if (status === 401 || status === 403 || status === 400) {
+          throw err;
         }
-        throw err;
+      }
+    }
+
+    // One bounded backoff retry preferring a fast-failing 503/429 candidate over a timed-out model
+    if (
+      !interaction &&
+      bestRetryCandidate &&
+      !isDailyQuotaError(lastError) &&
+      deadlineMs - Date.now() > RETRY_BACKOFF_MS + 3500
+    ) {
+      const jitterMs = Math.floor(Math.random() * 250);
+      await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS + jitterMs));
+      const retryBaseMs = isImageRequest
+        ? IMAGE_ATTEMPT_TIMEOUT_MS
+        : bestRetryCandidate.candidate.textTimeoutMs;
+      const retryTimeoutMs = Math.min(retryBaseMs, deadlineMs - Date.now() - 500);
+      if (retryTimeoutMs > 3000) {
+        activeModel = bestRetryCandidate.candidate.id;
+        console.warn(
+          `Retrying Gemini model ${bestRetryCandidate.candidate.id} once after transient backoff`
+        );
+        interaction = await createInteraction(
+          bestRetryCandidate.candidate,
+          retryTimeoutMs
+        );
+        modelCooldownUntil.delete(bestRetryCandidate.candidate.id);
       }
     }
 
@@ -922,9 +1034,16 @@ app.post('/api/ai/analyze', async (req: Request, res: Response) => {
   } catch (err) {
     const safeName = err instanceof Error ? err.name : 'AIError';
     const status = getErrorStatus(err);
-    console.error(
-      `Gemini analysis request failed: name=${safeName} status=${status ?? 'none'} model=${activeModel}`
-    );
+    const isExpectedTransient = status === 429 || isOverloadError(err);
+    if (isExpectedTransient) {
+      console.warn(
+        `Gemini models temporarily unavailable: name=${safeName} status=${status ?? 'timeout'} model=${activeModel}`
+      );
+    } else {
+      console.error(
+        `Gemini analysis request failed: name=${safeName} status=${status ?? 'none'} model=${activeModel}`
+      );
+    }
     if (status === 429) {
       res.status(429).json({
         error: 'ai_quota_exceeded',
@@ -936,6 +1055,14 @@ app.post('/api/ai/analyze', async (req: Request, res: Response) => {
       res.status(502).json({
         error: 'ai_auth_error',
         message: 'Gemini AI service credentials could not be verified on the server.',
+      });
+      return;
+    }
+    if (isOverloadError(err)) {
+      res.status(503).json({
+        error: 'ai_temporarily_unavailable',
+        message:
+          'Gemini AI is temporarily experiencing high demand or took too long to respond. Please try again shortly.',
       });
       return;
     }
