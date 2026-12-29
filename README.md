@@ -451,13 +451,13 @@ SCAMERN provides **estimated risk indicators** based on submitted text, extracte
 ## 📸 Project Screenshots
 
 ### Homepage
-![SCAMERN Homepage](./h.png)
+![SCAMERN Homepage](./h.png.png)
 
 ### Dashboard
-![SCAMERN Dashboard](./d.png)
+![SCAMERN Dashboard](./d.png.png)
 
 ### Internship Analysis
-![Internship Analysis](./IA.png)
+![Internship Analysis](./IA.png.png)
 
 ### Weblook
-![Weblook](./w.png)
+![Weblook](./w.png.png)
